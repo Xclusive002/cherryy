@@ -1,0 +1,242 @@
+.admin-shell {
+  width: min(1120px, calc(100% - 2rem));
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: var(--space-5) 0 var(--space-8);
+}
+
+.admin-header,
+.admin-header > div,
+.admin-tabs,
+.admin-actions,
+.admin-user,
+.admin-audit-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.admin-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  border-radius: var(--radius-panel);
+  background: var(--ink-raised);
+}
+
+.admin-audit-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.admin-audit-table th,
+.admin-audit-table td {
+  min-width: 130px;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid color-mix(in srgb, var(--mist), transparent 72%);
+}
+
+.admin-audit-table th {
+  color: var(--mist);
+  font-weight: 600;
+}
+
+.admin-header > div {
+  justify-content: flex-start;
+  align-items: baseline;
+}
+
+.admin-header p,
+.admin-intro > p:last-child,
+.admin-report > div > p,
+.admin-photo p,
+.admin-user p,
+.admin-audit-row p {
+  color: var(--mist);
+}
+
+.admin-intro {
+  margin: var(--space-8) 0 var(--space-5);
+}
+
+.admin-intro h1 {
+  max-width: 13ch;
+  margin: 0 0 var(--space-3);
+  font: 700 clamp(2.75rem, 7vw, 4.5rem)/0.98 var(--typeface-display);
+  letter-spacing: -0.045em;
+}
+
+.admin-tabs {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  border-bottom: 1px solid color-mix(in srgb, var(--mist), transparent 60%);
+}
+
+.admin-tabs button {
+  min-height: 44px;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--mist);
+  background: transparent;
+  cursor: pointer;
+}
+
+.admin-tabs button[aria-current='page'] {
+  border-bottom-color: var(--orchid);
+  color: var(--paper);
+}
+
+.admin-content {
+  margin-top: var(--space-5);
+}
+
+.admin-list {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.admin-list h2 {
+  margin: 0;
+  font: 600 var(--type-title)/1.1 var(--typeface-display);
+}
+
+.admin-report,
+.admin-photo,
+.admin-user,
+.admin-audit-row {
+  padding: var(--space-4);
+  border-radius: var(--radius-panel);
+  color: var(--paper);
+  background: var(--ink-raised);
+}
+
+.admin-report {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-5);
+  border-left: 3px solid var(--ultramarine);
+}
+
+.admin-report.is-priority {
+  border-left-color: var(--spark);
+}
+
+.admin-report-reason {
+  text-transform: capitalize;
+}
+
+.admin-report h3,
+.admin-photo h3,
+.admin-user h3 {
+  margin: var(--space-2) 0;
+}
+
+.admin-report blockquote {
+  margin: var(--space-3) 0;
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--orchid);
+  color: var(--paper);
+}
+
+.admin-report small,
+.admin-audit-row time {
+  color: var(--mist);
+}
+
+.admin-actions {
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.admin-photo {
+  display: grid;
+  grid-template-columns: minmax(140px, 220px) 1fr;
+  gap: var(--space-4);
+}
+
+.admin-photo img {
+  display: block;
+  width: 100%;
+  max-height: 320px;
+  object-fit: contain;
+  background: var(--ink);
+  border-radius: var(--radius-photo);
+}
+
+.admin-user,
+.admin-audit-row {
+  flex-wrap: wrap;
+}
+
+.admin-user p,
+.admin-audit-row p {
+  margin: 0;
+}
+
+.admin-list label {
+  color: var(--mist);
+}
+
+.admin-list input {
+  width: min(560px, 100%);
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--mist);
+  border-radius: var(--radius-control);
+  color: var(--paper);
+  background: var(--ink-raised);
+}
+
+.admin-list input:focus-visible,
+.admin-tabs button:focus-visible {
+  outline: 3px solid var(--paper);
+  outline-offset: 3px;
+}
+
+.discovery-report-form {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.discovery-report-form label {
+  color: var(--mist);
+}
+
+.discovery-report-form select,
+.discovery-report-form textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--paper-muted);
+  border-radius: var(--radius-small);
+  color: var(--paper-ink);
+  background: var(--paper);
+}
+
+.discovery-report-form textarea {
+  min-height: 96px;
+}
+
+.turnstile-field {
+  min-height: 66px;
+}
+
+.turnstile-field p {
+  color: var(--mist);
+}
+
+@media (max-width: 600px) {
+  .admin-report {
+    display: grid;
+  }
+
+  .admin-photo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-photo img {
+    max-height: 360px;
+  }
+}

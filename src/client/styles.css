@@ -1,0 +1,296 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-ink: var(--ink);
+  --color-ultramarine: var(--ultramarine);
+  --color-orchid: var(--orchid);
+  --color-mist: var(--mist);
+  --color-paper: var(--paper);
+  --color-spark: var(--spark);
+  --font-display: var(--typeface-display);
+  --font-sans: var(--typeface-body);
+}
+
+:root {
+  font-family: var(--typeface-body);
+  color: var(--paper);
+  background: var(--ink);
+}
+
+button,
+input {
+  font: inherit;
+}
+
+.shell {
+  min-height: 100vh;
+  padding: 24px;
+}
+
+.status-panel {
+  width: min(780px, 100%);
+  margin: 3vh auto;
+  padding: 24px clamp(0px, 3vw, 24px);
+}
+
+.eyebrow {
+  color: var(--mist);
+  font-size: 14px;
+  margin: 0 0 8px;
+}
+
+h1 {
+  max-width: 12ch;
+  margin: 0 0 28px;
+  font-family: var(--typeface-display);
+  font-size: clamp(44px, 12vw, 72px);
+  line-height: 0.92;
+  letter-spacing: -0.04em;
+  font-variation-settings:
+    'SOFT' 100,
+    'WONK' 1;
+}
+
+.health-ok {
+  color: var(--mist);
+}
+
+.location-picker {
+  width: min(620px, 100%);
+  margin-top: 40px;
+  padding: clamp(20px, 5vw, 36px);
+  border: 1px solid color-mix(in srgb, var(--mist) 30%, transparent);
+  border-top: 5px solid var(--orchid);
+  border-radius: 2px 2px 28px 2px;
+  background: var(--ink);
+}
+
+.location-picker-heading {
+  margin-bottom: 24px;
+}
+
+.location-picker-heading h2 {
+  margin: 0 0 10px;
+  font-family: var(--typeface-display);
+  font-size: clamp(32px, 8vw, 48px);
+  line-height: 0.98;
+  letter-spacing: -0.035em;
+  font-variation-settings:
+    'SOFT' 100,
+    'WONK' 1;
+}
+
+.location-picker-heading > p:last-child,
+.location-results-note {
+  color: var(--mist);
+}
+
+.location-current-button,
+.location-save-button {
+  min-height: 48px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--paper);
+  background: var(--ultramarine);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.location-current-button {
+  width: 100%;
+  margin-bottom: 20px;
+}
+
+.location-current-button:hover,
+.location-save-button:hover {
+  background: var(--orchid);
+}
+
+.location-fields {
+  display: grid;
+  gap: 16px;
+}
+
+.location-field {
+  position: relative;
+  display: grid;
+  gap: 7px;
+}
+
+.location-field label {
+  color: var(--mist);
+  font-size: 14px;
+}
+
+.location-field input {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid var(--mist);
+  border-radius: 5px;
+  color: var(--ink);
+  background: var(--paper);
+}
+
+.location-field input::placeholder {
+  color: #4b4775;
+}
+
+.location-options {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 4px);
+  right: 0;
+  left: 0;
+  max-height: 260px;
+  overflow: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--mist);
+  border-radius: 5px;
+  color: var(--ink);
+  background: var(--paper);
+}
+
+.location-option {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.location-option small {
+  color: #4b4775;
+  white-space: nowrap;
+}
+
+.location-option.is-active,
+.location-option:hover {
+  color: var(--paper);
+  background: var(--ultramarine);
+}
+
+.location-option.is-active small,
+.location-option:hover small {
+  color: var(--paper);
+}
+
+.location-results-note {
+  margin: 8px 0 0;
+  font-size: 14px;
+}
+
+.location-selected {
+  display: grid;
+  gap: 5px;
+  margin: 20px 0;
+  padding: 14px 16px;
+  border-left: 3px solid var(--orchid);
+  color: var(--ink);
+  background: var(--paper);
+}
+
+.location-selected p,
+.location-selected span {
+  margin: 0;
+  color: #4b4775;
+  font-size: 14px;
+}
+
+.location-selected strong {
+  font-size: 18px;
+}
+
+.travel-toggle {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 12px;
+  margin-top: 18px;
+  color: var(--mist);
+  cursor: pointer;
+}
+
+.travel-toggle input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--orchid);
+}
+
+.travel-expiry {
+  margin-top: 8px;
+}
+
+.location-save-button {
+  width: 100%;
+  margin-top: 18px;
+}
+
+.location-save-button:disabled,
+.location-current-button:disabled {
+  cursor: wait;
+  opacity: 0.72;
+}
+
+.location-error {
+  margin-bottom: 0;
+  color: var(--mist);
+}
+
+.attributions-link,
+.location-back-link,
+.legal-page a {
+  color: var(--mist);
+  text-underline-offset: 4px;
+}
+
+.attributions-link {
+  display: inline-block;
+  margin-top: 20px;
+}
+
+.legal-page {
+  width: min(720px, 100%);
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 32px 24px;
+  color: var(--paper);
+}
+
+.legal-page h1 {
+  margin-top: 32px;
+}
+
+.legal-page p {
+  max-width: 68ch;
+  line-height: 1.65;
+}
+
+.google-mark {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.onboarding-form {
+  display: grid;
+  gap: 18px;
+  margin-top: 28px;
+}
+
+.onboarding-form > .location-picker {
+  margin-top: 8px;
+}
+
+.auth-loading {
+  width: min(600px, 100%);
+  margin: 20vh auto;
+  padding: 24px;
+  color: var(--mist);
+}

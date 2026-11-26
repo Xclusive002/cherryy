@@ -12,9 +12,19 @@ const args = process.argv.slice(2)
 const remote = args.includes('--remote')
 const local = args.includes('--local')
 const maxCountriesArg = args.find((argument) => argument.startsWith('--limit-countries='))
+const environmentArg = args.find((argument) => argument.startsWith('--env='))
+const databaseArg = args.find((argument) => argument.startsWith('--database='))
 const maxCountries = maxCountriesArg
   ? Number(maxCountriesArg.split('=')[1])
   : Number.POSITIVE_INFINITY
+const environment = environmentArg?.slice('--env='.length)
+const databaseName =
+  databaseArg?.slice('--database='.length) ??
+  (environment === 'staging'
+    ? 'cherry-db-staging'
+    : environment === 'production'
+      ? 'cherry-db-production'
+      : 'cherry-db')
 const chunkByteLimit = 750_000
 const databaseMode = remote ? '--remote' : '--local'
 let sqlBuffer = ''
@@ -27,6 +37,13 @@ let temporaryDirectory = ''
 
 if (remote === local) {
   throw new Error('Choose exactly one mode: --local or --remote.')
+}
+if (environment && environment !== 'staging' && environment !== 'production') {
+  throw new Error('Choose --env=staging or --env=production.')
+}
+if (!databaseName.trim()) throw new Error('--database must name a D1 database.')
+if (remote && !environment && !databaseArg) {
+  throw new Error('Remote seeding requires --env=staging|production or --database=NAME.')
 }
 if (!(maxCountries > 0)) throw new Error('--limit-countries must be greater than zero.')
 
@@ -96,11 +113,12 @@ async function executePendingSql(): Promise<void> {
   const wranglerPath = fileURLToPath(
     new URL('../node_modules/wrangler/bin/wrangler.js', import.meta.url),
   )
-  const result = spawnSync(
-    process.execPath,
-    [wranglerPath, 'd1', 'execute', 'cherry-db', databaseMode, '--file', sqlPath],
-    { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 },
-  )
+  const commandArgs = [wranglerPath, 'd1', 'execute', databaseName, databaseMode, '--file', sqlPath]
+  if (environment) commandArgs.push('--env', environment)
+  const result = spawnSync(process.execPath, commandArgs, {
+    encoding: 'utf8',
+    maxBuffer: 8 * 1024 * 1024,
+  })
   if (result.stdout) process.stdout.write(result.stdout)
   if (result.stderr) process.stderr.write(result.stderr)
   if (result.error) throw result.error

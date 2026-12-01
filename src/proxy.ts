@@ -39,6 +39,7 @@ export async function proxy(request: NextRequest) {
       isAdmin: false,
     })
     if (destination) return NextResponse.redirect(new URL(destination, request.url))
+    if (pathname === '/') return NextResponse.next()
   }
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL

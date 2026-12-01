@@ -6,6 +6,7 @@ export interface ProtectedAccess {
 }
 
 export function protectedRedirect(pathname: string, access: ProtectedAccess): string | null {
+  if (pathname === '/') return null
   if (!access.ageConfirmed) return `/?next=${encodeURIComponent(pathname)}`
   if (!access.authenticated) {
     return `/?next=${encodeURIComponent(pathname)}&error=sign-in-required`

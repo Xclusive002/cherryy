@@ -49,6 +49,17 @@ describe('Supabase authentication', () => {
     }))
   })
 
+  it('allows the public home page to render age confirmation without redirecting to itself', async () => {
+    delete process.env.NEXT_PUBLIC_SUPABASE_URL
+    delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+    const { proxy } = await import('../src/proxy')
+    const response = await proxy(new NextRequest('https://cherry.example/'))
+
+    expect(response.status).toBe(200)
+    expect(response.headers.get('location')).toBeNull()
+    expect(authMocks.createServerClient).not.toHaveBeenCalled()
+  })
+
   it('redirects protected pages to the age confirmation and then sign-in', () => {
     expect(
       protectedRedirect('/app/messages', {

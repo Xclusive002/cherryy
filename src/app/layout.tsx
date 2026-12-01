@@ -1,8 +1,6 @@
 import type { Metadata, Viewport } from 'next'
 import { Fraunces, Instrument_Sans } from 'next/font/google'
-import { Analytics, type BeforeSendEvent as AnalyticsEvent } from '@vercel/analytics/next'
-import { SpeedInsights } from '@vercel/speed-insights/next'
-import { sanitizeTelemetryUrl } from '../shared/telemetry'
+import Telemetry from '../components/Telemetry'
 import './globals.css'
 
 const fraunces = Fraunces({
@@ -21,22 +19,6 @@ const instrumentSans = Instrument_Sans({
 })
 
 const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000'
-
-type SpeedBeforeSend = NonNullable<Parameters<typeof SpeedInsights>[0]['beforeSend']>
-type SpeedEvent = Parameters<SpeedBeforeSend>[0]
-
-function sanitizeAnalyticsEvent(event: AnalyticsEvent): AnalyticsEvent {
-  return { ...event, url: sanitizeTelemetryUrl(event.url) }
-}
-
-function sanitizeSpeedEvent(event: SpeedEvent): SpeedEvent {
-  const url = sanitizeTelemetryUrl(event.url)
-  return {
-    ...event,
-    url,
-    ...(event.route ? { route: sanitizeTelemetryUrl(event.route) } : {}),
-  }
-}
 
 export const metadata: Metadata = {
   metadataBase: new URL(appUrl),
@@ -67,8 +49,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en" className={`${fraunces.variable} ${instrumentSans.variable}`}>
       <body>
         {children}
-        <Analytics beforeSend={sanitizeAnalyticsEvent} />
-        <SpeedInsights beforeSend={sanitizeSpeedEvent} />
+        <Telemetry />
       </body>
     </html>
   )

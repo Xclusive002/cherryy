@@ -25,7 +25,6 @@ import {
   type ProfilePhotoRecord,
   type ProfileRecord,
 } from './profile-serializer'
-import { TurnstileUnavailableError, verifyTurnstile } from './turnstile'
 import { createModerationProvider } from './photo-moderation'
 import { countryNoticeFor } from './trust-safety'
 
@@ -327,26 +326,8 @@ onboardingRoutes.put('/:step', async (context) => {
         return context.json({ error: 'Add 2 to 6 photos to continue.' }, 400)
       }
     } else {
-      const body = await jsonBodySchema(
-        reviewStepSchema.extend({ turnstileToken: z.string().min(1).max(4096) }),
-      )(context.req.raw)
+      const body = await jsonBodySchema(reviewStepSchema)(context.req.raw)
       if (!body) return context.json({ error: 'Write a short bio of up to 300 characters.' }, 400)
-      let verified: boolean
-      try {
-        verified = await verifyTurnstile(
-          context.env,
-          body.turnstileToken,
-          context.req.header('cf-connecting-ip'),
-          new URL(context.req.url).hostname,
-        )
-      } catch (error) {
-        if (error instanceof TurnstileUnavailableError) {
-          return context.json({ error: error.message }, 503)
-        }
-        throw error
-      }
-      if (!verified)
-        return context.json({ error: 'Complete the security check to finish setup.' }, 403)
       data = { ...data, bio: body.bio }
       const count = await getPhotoCount(user.id, context.env)
       if (!isComplete(data, count)) {

@@ -38,8 +38,7 @@ pnpm dev
 
 The landing page and `/api/health` work without connecting to Supabase. Other
 API routes require the server-side values in `.env.local`; never commit that
-file or expose service-role, database, cron, Turnstile, or email secrets to the
-browser.
+file or expose service-role, database, cron, or email secrets to the browser.
 
 Open `http://localhost:3000` and verify
 `http://localhost:3000/api/health`.
@@ -86,19 +85,19 @@ browsers.
 
 Before launch, verify each control in the deployed environment:
 
-- [ ] First profile creation requires Turnstile proof in the [OAuth callback](./src/app/auth/callback/route.ts); onboarding review verifies Turnstile in the [onboarding handler](./src/server/onboarding.ts).
+- [ ] First profile creation follows a verified Google email in the [OAuth callback](./src/app/auth/callback/route.ts); onboarding verifies date of birth on the server in the [onboarding handler](./src/app/api/me/onboarding/route.ts).
 - [ ] Reports are validated and rate-limited by the [report APIs](./src/app/api/reports/route.ts) and [chat report route](./src/app/api/matches/[id]/report/route.ts). Underage reports clear queued feed cards and close active conversations through [safety actions](./src/server/trust-safety-actions.ts), the [chat access check](./src/server/chat-access.ts), and [Realtime RLS migration 0005](./drizzle/0005_trust_safety_realtime.sql).
 - [ ] Blocks are available from the [profile block route](./src/app/api/users/[id]/block/route.ts) and [chat block route](./src/app/api/matches/[id]/block/route.ts); verify both feed directions and chat access stop immediately.
 - [ ] Admin access is server-checked against `ADMIN_EMAILS` by [admin access](./src/server/admin-access.ts) and the [admin page](<./src/app/(admin)/admin/page.tsx>). Report resolution, photo moderation, and account status changes write an `audit_log` row in the same transaction through the [admin API routes](./src/app/api/admin/).
 - [ ] Photos stay in the private `photos` bucket. Uploads use the [manual moderation queue](./src/server/photo-moderation.ts) and moderation images are served with short-lived signed URLs by the [admin photo queue](./src/app/api/admin/photos/route.ts).
-- [ ] Upstash limits cover [auth challenges and callbacks](./src/app/api/auth/turnstile/route.ts), [feed geo search](./src/app/api/feed/route.ts), [swipes](./src/app/api/swipes/route.ts), [uploads](./src/app/api/onboarding/photos/route.ts), [reports](./src/app/api/reports/route.ts), and [profile blocks](./src/app/api/users/[id]/block/route.ts). Chat sends also use the per-user/per-match [chat limiter](./src/server/chat-rate-limit.ts); legacy geo and auth endpoints use the [Hono middleware](./src/server/index.ts).
+- [ ] Upstash limits cover [auth callbacks](./src/app/auth/callback/route.ts), [feed geo search](./src/app/api/feed/route.ts), [swipes](./src/app/api/swipes/route.ts), [uploads](./src/app/api/onboarding/photos/route.ts), [reports](./src/app/api/reports/route.ts), and [profile blocks](./src/app/api/users/[id]/block/route.ts). Chat sends also use the per-user/per-match [chat limiter](./src/server/chat-rate-limit.ts); legacy geo and auth endpoints use the [Hono middleware](./src/server/index.ts).
 - [ ] Country restrictions use `x-vercel-ip-country` in the [request proxy](./src/proxy.ts) and [country notice helper](./src/server/country-availability.ts). `BLOCKED_COUNTRIES` and all per-country notice text **require legal review before launch**.
 - [ ] Input schemas and limits are enforced at the relevant route boundaries; RLS is enabled by [migration 0001](./drizzle/0001_rls.sql), chat membership is scoped by [migration 0004](./drizzle/0004_chat_realtime.sql), and underage-review access is enforced by [migration 0005](./drizzle/0005_trust_safety_realtime.sql).
 - [ ] Scheduled jobs require the bearer secret in the [cron authorization helper](./src/server/cron/auth.ts); the [job implementations](./src/server/cron/jobs.ts) use resumable feed refresh, idempotent maintenance and cleanup, and bounded account deletion. New tables are RLS-enabled in [migration 0006](./drizzle/0006_new_the_initiative.sql), and [migration 0007](./drizzle/0007_living_roulette.sql) tracks report resolution for retention.
 
 Use the admin console at `/admin` only with a verified account listed in
-`ADMIN_EMAILS`. Configure Turnstile, Upstash, and the admin allowlist in Vercel
-before enabling the corresponding production flows.
+`ADMIN_EMAILS`. Configure Upstash and the admin allowlist in Vercel before
+enabling the corresponding production flows.
 
 ## Scheduled jobs
 

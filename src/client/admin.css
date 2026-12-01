@@ -272,14 +272,6 @@
   min-height: 96px;
 }
 
-.turnstile-field {
-  min-height: 66px;
-}
-
-.turnstile-field p {
-  color: var(--mist);
-}
-
 @media (max-width: 600px) {
   .admin-report {
     display: grid;

@@ -129,9 +129,6 @@ export async function recordReport(
   }
 }
 
-trustSafetyRoutes.get('/security-config', (context) =>
-  context.json({ turnstileSiteKey: context.env.TURNSTILE_SITE_KEY ?? null }),
-)
 trustSafetyRoutes.get('/country-availability/:iso2', (context) => {
   const iso2 = z
     .string()

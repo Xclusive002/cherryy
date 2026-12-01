@@ -1,17 +1,9 @@
 #!/usr/bin/env node
 
 const baseUrl = process.argv[2]
-const turnstileToken = process.env.TURNSTILE_TOKEN
 
 if (!baseUrl) {
   console.error('Usage: node scripts/smoke-test.mjs https://cherry.example.com')
-  process.exit(2)
-}
-
-if (!turnstileToken) {
-  console.error(
-    'Set TURNSTILE_TOKEN to a fresh token from the production Turnstile widget before running the login check.',
-  )
   process.exit(2)
 }
 
@@ -35,8 +27,6 @@ async function main() {
   const loginResponse = await fetch(new URL('/api/auth/google', base), {
     method: 'POST',
     redirect: 'manual',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ turnstileToken }),
   })
   if (!loginResponse.ok) {
     const detail = await loginResponse.text()

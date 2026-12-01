@@ -1,8 +1,7 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { app } from '../src/server'
 import { countryNoticeFor } from '../src/server/trust-safety'
 import type { Env } from '../src/server/env'
-import { verifyTurnstile } from '../src/server/turnstile'
 
 interface MockOptions {
   permitTarget?: boolean
@@ -188,40 +187,6 @@ describe('reusable rate limiting', () => {
       lastStatus = response.status
     }
     expect(lastStatus).toBe(429)
-  })
-
-  describe('Turnstile verification', () => {
-    it('requires a successful challenge for the configured hostname', async () => {
-      const fetchMock = vi.fn(
-        async () =>
-          new Response(JSON.stringify({ success: true, hostname: 'cherry.example' }), {
-            status: 200,
-          }),
-      )
-      vi.stubGlobal('fetch', fetchMock)
-      try {
-        await expect(
-          verifyTurnstile(
-            { APP_URL: 'https://cherry.example', TURNSTILE_SECRET: 'secret' } as Env,
-            'valid-token',
-          ),
-        ).resolves.toBe(true)
-        fetchMock.mockImplementationOnce(
-          async () =>
-            new Response(JSON.stringify({ success: true, hostname: 'other.example' }), {
-              status: 200,
-            }),
-        )
-        await expect(
-          verifyTurnstile(
-            { APP_URL: 'https://cherry.example', TURNSTILE_SECRET: 'secret' } as Env,
-            'wrong-host-token',
-          ),
-        ).resolves.toBe(false)
-      } finally {
-        vi.unstubAllGlobals()
-      }
-    })
   })
 
   it('rejects disallowed browser origins and adds security headers', async () => {

@@ -5,7 +5,6 @@ import { isSafeInternalPath } from '../../../server/auth/access'
 import { getAuthDatabase } from '../../../server/db/auth-runtime'
 import { profiles } from '../../../server/db/schema'
 import { createSupabaseServerClient } from '../../../server/supabase/server'
-import { TURNSTILE_PROOF_COOKIE, verifyTurnstileProof } from '../../../server/turnstile'
 import { enforceRateLimit } from '../../../server/upstash-rate-limit'
 
 export const runtime = 'nodejs'
@@ -25,15 +24,7 @@ function adminEmail(email: string | undefined): boolean {
 }
 
 function callbackRedirect(request: NextRequest, path: string): NextResponse {
-  const response = NextResponse.redirect(new URL(path, request.url))
-  response.cookies.set(TURNSTILE_PROOF_COOKIE, '', {
-    httpOnly: true,
-    maxAge: 0,
-    path: '/auth/callback',
-    sameSite: 'lax',
-    secure: request.nextUrl.protocol === 'https:',
-  })
-  return response
+  return NextResponse.redirect(new URL(path, request.url))
 }
 
 export async function GET(request: NextRequest) {
@@ -80,14 +71,6 @@ export async function GET(request: NextRequest) {
     .where(eq(profiles.id, user.id))
     .limit(1)
   if (!profile) {
-    const secret = process.env.TURNSTILE_SECRET
-    const proof = request.cookies.get(TURNSTILE_PROOF_COOKIE)?.value
-    if (!secret || !verifyTurnstileProof(proof, secret)) {
-      const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' })
-      if (signOutError) return callbackRedirect(request, '/?error=session-cleanup')
-      return callbackRedirect(request, '/?error=security-check-required')
-    }
-
     await db.insert(profiles).values({ id: user.id, status: 'pending' }).onConflictDoNothing()
     ;[profile] = await db
       .select({ onboardingDoneAt: profiles.onboardingDoneAt })

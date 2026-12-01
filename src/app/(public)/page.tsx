@@ -17,7 +17,6 @@ const authErrors: Record<string, string> = {
   'email-unverified': 'Google did not confirm this email address. Use a verified Google account.',
   'oauth-callback': 'Google sign-in could not be completed. Try again.',
   'profile-setup': 'Your profile could not be created. Try signing in again.',
-  'security-check-required': 'Complete the security check before your first sign-in.',
   'session-cleanup': 'This account could not be signed out safely. Contact support.',
   'sign-in-required': 'Sign in to continue.',
 }

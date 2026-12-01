@@ -38,7 +38,7 @@ app.use('*', async (context, next) => {
   if (context.req.method === 'OPTIONS') return context.body(null, 204)
   context.header(
     'Content-Security-Policy',
-    "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https: wss:; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests",
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https: wss:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests",
   )
   if (context.req.url.startsWith('https://'))
     context.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')

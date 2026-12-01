@@ -5,23 +5,22 @@ import { hasAgeConfirmation, saveAgeConfirmation } from './age-confirmation'
 import { useAuth } from './AuthProvider'
 import { Button, DuotonePhoto, Field, IntentTape, Sheet, Toast } from './design/primitives'
 import LocationPicker from './LocationPicker'
-import TurnstileWidget from './TurnstileWidget'
 
 const sampleProfiles = [
   {
-    name: 'Maya',
+    name: 'Amara',
     age: 29,
     intent: 'Something easy, this week',
-    location: 'Lisbon · under 5 km',
+    location: 'Lagos · under 5 km',
     photo:
-      'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=960&q=85',
-    alt: 'Sample profile portrait of Maya',
+      'https://images.unsplash.com/photo-1530785602389-07594beb8b73?auto=format&fit=crop&w=960&q=85',
+    alt: 'Sample profile portrait of Amara',
   },
   {
     name: 'Jules',
     age: 31,
     intent: 'Good company, tonight',
-    location: 'Lisbon · under 2 km',
+    location: 'Lagos · under 2 km',
     photo:
       'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=960&q=85',
     alt: 'Sample profile portrait of Jules',
@@ -53,7 +52,6 @@ export function LandingPage() {
   const [ageChecked, setAgeChecked] = useState(hasAgeConfirmation)
   const [profileIndex, setProfileIndex] = useState(0)
   const [sampleMessage, setSampleMessage] = useState('')
-  const [turnstileToken, setTurnstileToken] = useState('')
   const [signingIn, setSigningIn] = useState(false)
   if (isLoading) return <p className="auth-loading">Checking your sign-in...</p>
   if (user) return <Navigate to={profileComplete ? '/app' : '/onboarding'} replace />
@@ -85,11 +83,10 @@ export function LandingPage() {
             />
             <span>I’m 18 or older. Cherryy is for adults only.</span>
           </label>
-          <TurnstileWidget onToken={setTurnstileToken} />
           <button
-            className={`cherry-google-button ${ageChecked && turnstileToken ? '' : 'is-disabled'}`}
+            className={`cherry-google-button ${ageChecked ? '' : 'is-disabled'}`}
             type="button"
-            disabled={!ageChecked || !turnstileToken || signingIn}
+            disabled={!ageChecked || signingIn}
             onClick={() => {
               if (!ageChecked) {
                 setSampleMessage('Confirm you’re 18 or older to continue.')
@@ -99,8 +96,6 @@ export function LandingPage() {
               saveAgeConfirmation()
               void fetch('/api/auth/google', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ turnstileToken }),
               })
                 .then(async (response) => {
                   const body = (await response.json()) as { error?: string; url?: string }
@@ -114,7 +109,6 @@ export function LandingPage() {
                       ? reason.message
                       : 'Google sign-in could not be started.',
                   )
-                  setTurnstileToken('')
                 })
                 .finally(() => setSigningIn(false))
             }}

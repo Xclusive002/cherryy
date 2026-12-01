@@ -14,7 +14,7 @@ import {
 } from './primitives'
 
 const samplePhoto =
-  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=960&q=85'
+  'https://images.unsplash.com/photo-1530785602389-07594beb8b73?auto=format&fit=crop&w=960&q=85'
 
 export default function DesignShowcase() {
   const [selectedChips, setSelectedChips] = useState(['Clear plans'])
@@ -45,7 +45,7 @@ export default function DesignShowcase() {
               <DuotonePhoto src={samplePhoto} alt="Sample profile portrait" />
               <IntentTape>Clear plans, tonight</IntentTape>
             </div>
-            <Avatar name="Maya" src={samplePhoto} />
+            <Avatar name="Amara" src={samplePhoto} />
             <Avatar name="No photo" size="small" />
           </Sheet>
 
@@ -89,16 +89,16 @@ export default function DesignShowcase() {
         <h2 id="discovery-heading">Discovery, match, conversation</h2>
         <div className="cherry-flow-preview">
           <article className={`cherry-discovery-card ${matched ? 'is-matching' : ''}`}>
-            <DuotonePhoto src={samplePhoto} alt="Maya, a sample Cherryy profile" />
+            <DuotonePhoto src={samplePhoto} alt="Amara, a sample Cherryy profile" />
             <div className="cherry-discovery-card-copy">
               <IntentTape>Something easy, this week</IntentTape>
-              <h3>Maya, 29</h3>
-              <p>Lisbon · under 5 km</p>
+              <h3>Amara, 29</h3>
+              <p>Lagos · under 5 km</p>
             </div>
           </article>
           {matched ? (
             <section className="cherry-match-state" aria-live="polite">
-              <Avatar name="Maya" src={samplePhoto} size="large" />
+              <Avatar name="Amara" src={samplePhoto} size="large" />
               <span className="cherry-match-flash" aria-hidden="true" />
               <p>It’s a match</p>
               <Button onClick={() => setMatched(false)}>Say hello</Button>
@@ -113,8 +113,8 @@ export default function DesignShowcase() {
           )}
           <section className="cherry-chat-preview" aria-label="Sample conversation">
             <header>
-              <Avatar name="Maya" src={samplePhoto} />
-              <strong>Maya</strong>
+              <Avatar name="Amara" src={samplePhoto} />
+              <strong>Amara</strong>
             </header>
             <div className="cherry-chat-timeline">
               <p className="cherry-message cherry-message--received">

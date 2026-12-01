@@ -36,8 +36,8 @@ step is required.
    Use values for your one Supabase project. Do not set `DIRECT_URL` in Vercel;
    the runtime uses `DATABASE_URL`.
 6. Connect Upstash Redis and set `UPSTASH_REDIS_REST_URL` and
-   `UPSTASH_REDIS_REST_TOKEN`. Configure Turnstile keys, and optionally Resend
-   keys, as listed in `.env.example`.
+   `UPSTASH_REDIS_REST_TOKEN`. Optionally configure Resend keys as listed in
+   `.env.example`.
 7. Disable Vercel's automatic Git deployments for this project. The GitHub
    Action below performs the production deployment after applying migrations,
    preventing a second, ungated deployment on the same push.
@@ -87,16 +87,14 @@ Keep `.env.local` private and never commit it.
    URI to `https://YOUR_PROJECT_REF.supabase.co/auth/v1/callback`.
 2. Publish the OAuth consent screen when ready. Add the client ID and secret to
    the Supabase Google provider.
-3. Configure Cloudflare Turnstile for your production hostname. Put its site
-   key in `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and secret in `TURNSTILE_SECRET`.
-4. Set a random `CRON_SECRET` of at least 32 characters in Vercel Production.
+3. Set a random `CRON_SECRET` of at least 32 characters in Vercel Production.
    Confirm the cron routes in **Settings → Cron Jobs** after deployment.
    Hobby schedules can run once per day; Pro supports schedules down to every
    minute. Feed queues also top up on demand.
-5. Configure Vercel Firewall rate limits for `/api/auth/*` and `/api/geo/*`,
+4. Configure Vercel Firewall rate limits for `/api/auth/*` and `/api/geo/*`,
    review log retention, and enable Analytics/Speed Insights only after the
    privacy notice is ready.
-6. Review `BLOCKED_COUNTRIES` and its notices with legal counsel before using
+5. Review `BLOCKED_COUNTRIES` and its notices with legal counsel before using
    country restrictions.
 
 ## 6. Smoke test and rollback

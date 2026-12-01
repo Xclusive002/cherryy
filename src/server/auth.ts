@@ -12,7 +12,6 @@ import {
   verifyOAuthState,
 } from './auth-helpers'
 import type { AuthUser } from './session'
-import { TurnstileUnavailableError, verifyTurnstile } from './turnstile'
 import { countryNoticeFor } from './trust-safety'
 
 const SESSION_COOKIE = 'cherry_session'
@@ -108,32 +107,10 @@ async function beginGoogleAuthorization(context: AuthContext) {
   return context.json({ url: authorizationUrl.toString() })
 }
 
-authRoutes.post('/google', async (context) => {
-  const body = z
-    .object({ turnstileToken: z.string().min(1).max(4096) })
-    .safeParse(await context.req.json().catch(() => null))
-  if (!body.success) return context.json({ error: 'Complete the security check to continue.' }, 400)
-  let verified: boolean
-  try {
-    verified = await verifyTurnstile(
-      context.env,
-      body.data.turnstileToken,
-      context.req.header('cf-connecting-ip'),
-      new URL(context.req.url).hostname,
-    )
-  } catch (error) {
-    if (error instanceof TurnstileUnavailableError) {
-      return context.json({ error: error.message }, 503)
-    }
-    throw error
-  }
-  if (!verified)
-    return context.json({ error: 'The security check expired. Please try again.' }, 403)
-  return beginGoogleAuthorization(context)
-})
+authRoutes.post('/google', (context) => beginGoogleAuthorization(context))
 
 authRoutes.get('/google', (context) =>
-  context.json({ error: 'Complete the security check before starting Google sign-in.' }, 405),
+  context.json({ error: 'Send a POST request to start Google sign-in.' }, 405),
 )
 
 authRoutes.get('/google/callback', async (context) => {

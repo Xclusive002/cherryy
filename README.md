@@ -146,8 +146,8 @@ requests are retried safely.
    - `https://cherryy.com/**`
 6. Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
    `SUPABASE_SERVICE_ROLE_KEY`, and `DATABASE_URL` in `.env.local`; set the
-   same values in Vercel for production and preview environments as
-   appropriate. Keep the service-role key server-only.
+   same values in the Vercel Production environment. Keep the service-role
+   key server-only.
 
 After confirming the age gate, use **Continue with Google**. Supabase returns
 to `/auth/callback`; that handler verifies the account email and provisions a

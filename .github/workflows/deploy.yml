@@ -1,32 +1,25 @@
-name: Production migration and release
+name: Deploy to Vercel
 
 on:
-  release:
-    types:
-      - published
+  push:
+    branches:
+      - main
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: cherryy-production-release
+  group: cherryy-production-deploy
   cancel-in-progress: false
 
 jobs:
   deploy:
-    if: startsWith(github.event.release.tag_name, 'v')
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    environment: production
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.release.tag_name }}
-          fetch-depth: 0
-      - name: Verify the release commit is on main
-        run: |
-          git fetch origin main
-          git merge-base --is-ancestor HEAD origin/main
       - uses: pnpm/action-setup@v4
         with:
           version: 10
@@ -51,15 +44,15 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-      - name: Build the production deployment artifact
+      - name: Build production artifact
         run: pnpm dlx vercel@latest build --prod --token "$VERCEL_TOKEN"
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-      - name: Apply production database migrations
+      - name: Apply database migrations
         run: pnpm exec drizzle-kit migrate
         env:
-          DIRECT_URL: ${{ secrets.SUPABASE_PRODUCTION_DIRECT_URL }}
-      - name: Promote the production deployment
+          DIRECT_URL: ${{ secrets.SUPABASE_DIRECT_URL }}
+      - name: Deploy to production
         run: |
           pnpm dlx vercel@latest deploy \
             --prebuilt --prod --yes \

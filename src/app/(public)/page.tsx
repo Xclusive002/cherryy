@@ -23,6 +23,8 @@ const authErrors: Record<string, string> = {
     'Google returned without a sign-in code. Add https://www.cherryy.name.ng/auth/callback to Supabase Auth redirect URLs.',
   'oauth-provider':
     'Google could not complete sign-in. Check that the Google provider is enabled in Supabase.',
+  'oauth-verifier-missing':
+    'Your browser did not send the temporary sign-in cookie. Start again on www.cherryy.name.ng, allow cookies, and do not switch between www and the bare domain.',
   'oauth-session':
     'Google sign-in completed, but Cherryy could not load your session. Allow cookies and try again.',
   'profile-setup': 'Your profile could not be created. Try signing in again.',
@@ -44,7 +46,6 @@ export default async function PublicHomePage({ searchParams }: PublicHomePagePro
 
   return (
     <HomePageContent
-      nextPath={nextPath}
       initialError={params.error ? authErrors[params.error] : undefined}
       countryNotice={countryNotice}
     />

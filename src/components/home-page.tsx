@@ -6,16 +6,11 @@ import { useState } from 'react'
 import { createSupabaseBrowserClient } from '../server/supabase/browser'
 
 interface HomePageContentProps {
-  nextPath: string
   initialError?: string
   countryNotice?: string | null
 }
 
-export default function HomePageContent({
-  nextPath,
-  initialError,
-  countryNotice,
-}: HomePageContentProps) {
+export default function HomePageContent({ initialError, countryNotice }: HomePageContentProps) {
   const [error, setError] = useState(countryNotice ?? initialError ?? '')
   const [isSigningIn, setIsSigningIn] = useState(false)
   const [showOriginalPhoto, setShowOriginalPhoto] = useState(false)
@@ -25,7 +20,6 @@ export default function HomePageContent({
     setIsSigningIn(true)
     try {
       const callback = new URL('/auth/callback', window.location.origin)
-      callback.searchParams.set('next', nextPath)
       const { error: signInError } = await createSupabaseBrowserClient().auth.signInWithOAuth({
         provider: 'google',
         options: { redirectTo: callback.toString() },

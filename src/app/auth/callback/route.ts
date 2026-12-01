@@ -1,7 +1,6 @@
 import { eq } from 'drizzle-orm'
 import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
-import { isSafeInternalPath } from '../../../server/auth/access'
 import { getAuthDatabase } from '../../../server/db/auth-runtime'
 import { profiles } from '../../../server/db/schema'
 import { createSupabaseServerClient } from '../../../server/supabase/server'
@@ -10,7 +9,6 @@ import { enforceRateLimit } from '../../../server/upstash-rate-limit'
 export const runtime = 'nodejs'
 const callbackQuerySchema = z.object({
   code: z.string().min(1).max(4096),
-  next: z.string().max(2048).optional(),
 })
 
 function adminEmail(email: string | undefined): boolean {
@@ -49,9 +47,15 @@ export async function GET(request: NextRequest) {
     return callbackRedirect(request, '/?error=oauth-missing-code')
   }
 
+  const hasCodeVerifier = request.cookies
+    .getAll()
+    .some(({ name }) => name.endsWith('-code-verifier'))
+  if (!hasCodeVerifier) {
+    return callbackRedirect(request, '/?error=oauth-verifier-missing')
+  }
+
   const parsedQuery = callbackQuerySchema.safeParse({
     code: request.nextUrl.searchParams.get('code'),
-    next: request.nextUrl.searchParams.get('next') ?? undefined,
   })
   if (!parsedQuery.success) {
     return callbackRedirect(request, '/?error=oauth-callback')
@@ -60,6 +64,10 @@ export async function GET(request: NextRequest) {
   const supabase = await createSupabaseServerClient({ writable: true })
   const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(parsedQuery.data.code)
   if (exchangeError) {
+    console.error('OAuth code exchange failed', {
+      code: exchangeError.code ?? 'unknown',
+      status: exchangeError.status ?? null,
+    })
     return callbackRedirect(request, '/?error=oauth-exchange')
   }
 
@@ -94,18 +102,10 @@ export async function GET(request: NextRequest) {
     return callbackRedirect(request, '/?error=profile-setup')
   }
 
-  const requestedNext = parsedQuery.data.next ?? null
-  const destination =
-    isSafeInternalPath(requestedNext) && requestedNext !== '/'
-      ? requestedNext
-      : profile.onboardingDoneAt
-        ? '/app'
-        : '/onboarding'
-  const safeDestination =
-    destination.startsWith('/admin') && !adminEmail(user.email)
-      ? profile.onboardingDoneAt
-        ? '/app'
-        : '/onboarding'
-      : destination
-  return callbackRedirect(request, safeDestination)
+  const destination = adminEmail(user.email)
+    ? '/admin'
+    : profile.onboardingDoneAt
+      ? '/app'
+      : '/onboarding'
+  return callbackRedirect(request, destination)
 }

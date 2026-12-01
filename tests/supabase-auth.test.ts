@@ -13,6 +13,9 @@ const authMocks = vi.hoisted(() => ({
   getAuthDatabase: vi.fn(),
 }))
 
+const validOAuthCookies =
+  'cherryy_age_confirmed=1; sb-test-project-auth-token-code-verifier=test-verifier'
+
 vi.mock('@supabase/ssr', () => ({
   createServerClient: authMocks.createServerClient,
 }))
@@ -218,14 +221,29 @@ describe('Supabase authentication', () => {
     expect(authMocks.createSupabaseServerClient).not.toHaveBeenCalled()
   })
 
+  it('explains when the OAuth callback did not receive the PKCE verifier cookie', async () => {
+    const { GET } = await import('../src/app/auth/callback/route')
+    const request = new NextRequest('http://localhost:3000/auth/callback?code=oauth-code', {
+      headers: { Cookie: 'cherryy_age_confirmed=1' },
+    })
+
+    const response = await GET(request)
+
+    expect(response.headers.get('location')).toBe(
+      'http://localhost:3000/?error=oauth-verifier-missing',
+    )
+    expect(authMocks.createSupabaseServerClient).not.toHaveBeenCalled()
+  })
+
   it('returns a distinct error when Supabase rejects the OAuth code', async () => {
     authMocks.exchangeCodeForSession.mockResolvedValue({
       error: { code: 'invalid_grant', message: 'OAuth code could not be verified' },
     })
     const { GET } = await import('../src/app/auth/callback/route')
-    const request = new NextRequest('http://localhost:3000/auth/callback?code=oauth-code', {
-      headers: { Cookie: 'cherryy_age_confirmed=1' },
-    })
+    const request = new NextRequest(
+      'http://localhost:3000/auth/callback?code=oauth-code&next=%2Fauth%2Fcallback',
+      { headers: { Cookie: validOAuthCookies } },
+    )
 
     const response = await GET(request)
 
@@ -243,7 +261,7 @@ describe('Supabase authentication', () => {
 
     const { GET } = await import('../src/app/auth/callback/route')
     const request = new NextRequest('http://localhost:3000/auth/callback?code=oauth-code', {
-      headers: { Cookie: 'cherryy_age_confirmed=1' },
+      headers: { Cookie: validOAuthCookies },
     })
     const response = await GET(request)
 
@@ -277,9 +295,10 @@ describe('Supabase authentication', () => {
     })
 
     const { GET } = await import('../src/app/auth/callback/route')
-    const request = new NextRequest('http://localhost:3000/auth/callback?code=oauth-code', {
-      headers: { Cookie: 'cherryy_age_confirmed=1' },
-    })
+    const request = new NextRequest(
+      'http://localhost:3000/auth/callback?code=oauth-code&next=%2Fauth%2Fcallback',
+      { headers: { Cookie: validOAuthCookies } },
+    )
     const response = await GET(request)
 
     expect(response.headers.get('location')).toBe('http://localhost:3000/onboarding')
@@ -310,7 +329,7 @@ describe('Supabase authentication', () => {
 
     const { GET } = await import('../src/app/auth/callback/route')
     const request = new NextRequest('http://localhost:3000/auth/callback?code=oauth-code', {
-      headers: { Cookie: 'cherryy_age_confirmed=1' },
+      headers: { Cookie: validOAuthCookies },
     })
     const response = await GET(request)
 

@@ -30,6 +30,8 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL('/?error=country-unavailable', request.url))
   }
 
+  if (pathname === '/auth/callback') return NextResponse.next()
+
   const ageConfirmed = request.cookies.get('cherryy_age_confirmed')?.value === '1'
   if (!isApiRequest && !ageConfirmed) {
     const destination = protectedRedirect(pathname, {

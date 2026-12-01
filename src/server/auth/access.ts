@@ -37,5 +37,9 @@ export function isSameOriginRequest(request: Request): boolean {
 }
 
 export function isSafeInternalPath(value: string | null): value is string {
-  return value !== null && value.startsWith('/') && !value.startsWith('//') && !value.includes('\\')
+  if (value === null || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) {
+    return false
+  }
+
+  return value.split(/[?#]/, 1)[0] !== '/auth/callback'
 }

@@ -37,6 +37,18 @@ export async function GET(request: NextRequest) {
     return callbackRedirect(request, '/?error=age-confirmation-required')
   }
 
+  const providerError = request.nextUrl.searchParams.get('error')
+  if (providerError) {
+    return callbackRedirect(
+      request,
+      providerError === 'access_denied' ? '/?error=oauth-cancelled' : '/?error=oauth-provider',
+    )
+  }
+
+  if (!request.nextUrl.searchParams.has('code')) {
+    return callbackRedirect(request, '/?error=oauth-missing-code')
+  }
+
   const parsedQuery = callbackQuerySchema.safeParse({
     code: request.nextUrl.searchParams.get('code'),
     next: request.nextUrl.searchParams.get('next') ?? undefined,
@@ -48,13 +60,13 @@ export async function GET(request: NextRequest) {
   const supabase = await createSupabaseServerClient({ writable: true })
   const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(parsedQuery.data.code)
   if (exchangeError) {
-    return callbackRedirect(request, '/?error=oauth-callback')
+    return callbackRedirect(request, '/?error=oauth-exchange')
   }
 
   const { data, error } = await supabase.auth.getUser()
   const user = data.user
   if (error || !user) {
-    return callbackRedirect(request, '/?error=oauth-callback')
+    return callbackRedirect(request, '/?error=oauth-session')
   }
   if (!user.email_confirmed_at) {
     const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' })

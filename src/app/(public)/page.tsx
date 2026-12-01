@@ -16,6 +16,15 @@ const authErrors: Record<string, string> = {
   'country-unavailable': 'Cherryy is not available in your country.',
   'email-unverified': 'Google did not confirm this email address. Use a verified Google account.',
   'oauth-callback': 'Google sign-in could not be completed. Try again.',
+  'oauth-cancelled': 'Google sign-in was cancelled. Choose Continue with Google to try again.',
+  'oauth-exchange':
+    'Google returned a sign-in code, but it could not be verified. Check the Supabase redirect URL and try again.',
+  'oauth-missing-code':
+    'Google returned without a sign-in code. Add https://www.cherryy.name.ng/auth/callback to Supabase Auth redirect URLs.',
+  'oauth-provider':
+    'Google could not complete sign-in. Check that the Google provider is enabled in Supabase.',
+  'oauth-session':
+    'Google sign-in completed, but Cherryy could not load your session. Allow cookies and try again.',
   'profile-setup': 'Your profile could not be created. Try signing in again.',
   'session-cleanup': 'This account could not be signed out safely. Contact support.',
   'sign-in-required': 'Sign in to continue.',

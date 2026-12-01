@@ -137,12 +137,12 @@ requests are retried safely.
 3. In Supabase, open **Authentication → Providers → Google**. Enable Google
    and enter the Google client ID and client secret.
 4. In Supabase **Authentication → URL Configuration**, set the Site URL to
-   your production origin, for example `https://cherryy.com`.
+   `https://www.cherryy.name.ng`.
 5. Add these Redirect URLs, replacing the example domains with the actual
    Vercel project/team and production host:
-   - `http://localhost:3000/**`
+   - `http://localhost:3000/auth/callback`
    - `https://*-<vercel-team>.vercel.app/**`
-   - `https://cherryy.com/**`
+   - `https://www.cherryy.name.ng/auth/callback`
 6. Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
    `SUPABASE_SERVICE_ROLE_KEY`, and `DATABASE_URL` in `.env.local`; set the
    same values in the Vercel Production environment. Keep the service-role

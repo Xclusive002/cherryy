@@ -14,11 +14,11 @@ step is required.
    - The direct connection URL for GitHub's `SUPABASE_DIRECT_URL` secret.
      This URL is used only by the deployment workflow to apply migrations.
 3. Configure Google under **Authentication → Providers → Google**.
-4. Set the Site URL to your Vercel domain or custom domain. Add these redirect
-   URLs, replacing the example values:
-   - `http://localhost:3000/**`
-   - `https://YOUR_PROJECT.vercel.app/**`
-   - `https://YOUR_CUSTOM_DOMAIN/**`
+4. In **Authentication → URL Configuration**, set the Site URL to
+   `https://www.cherryy.name.ng`. Add these Redirect URLs:
+   - `http://localhost:3000/auth/callback`
+   - `https://YOUR_PROJECT.vercel.app/auth/callback`
+   - `https://www.cherryy.name.ng/auth/callback`
 5. Keep the `photos` Storage bucket private. The migration creates/configures
    this bucket; verify it is private in **Storage → Buckets** after the first
    deployment.

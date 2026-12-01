@@ -206,6 +206,33 @@ describe('Supabase authentication', () => {
     })
   })
 
+  it('explains when Google returns without an authorization code', async () => {
+    const { GET } = await import('../src/app/auth/callback/route')
+    const request = new NextRequest('http://localhost:3000/auth/callback?next=%2F', {
+      headers: { Cookie: 'cherryy_age_confirmed=1' },
+    })
+
+    const response = await GET(request)
+
+    expect(response.headers.get('location')).toBe('http://localhost:3000/?error=oauth-missing-code')
+    expect(authMocks.createSupabaseServerClient).not.toHaveBeenCalled()
+  })
+
+  it('returns a distinct error when Supabase rejects the OAuth code', async () => {
+    authMocks.exchangeCodeForSession.mockResolvedValue({
+      error: { code: 'invalid_grant', message: 'OAuth code could not be verified' },
+    })
+    const { GET } = await import('../src/app/auth/callback/route')
+    const request = new NextRequest('http://localhost:3000/auth/callback?code=oauth-code', {
+      headers: { Cookie: 'cherryy_age_confirmed=1' },
+    })
+
+    const response = await GET(request)
+
+    expect(response.headers.get('location')).toBe('http://localhost:3000/?error=oauth-exchange')
+    expect(authMocks.getUser).not.toHaveBeenCalled()
+  })
+
   it('signs out an unverified OAuth account without creating a profile', async () => {
     authMocks.exchangeCodeForSession.mockResolvedValue({ error: null })
     authMocks.getUser.mockResolvedValue({

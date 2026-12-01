@@ -1,9 +1,9 @@
 import { and, eq, gt } from 'drizzle-orm'
-import { drizzle } from 'drizzle-orm/d1'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { cities, countries, travelLocations } from './db/schema'
 import type { Env } from './env'
+import type { AuthUser } from './session'
 import { countryNoticeFor } from './trust-safety'
 
 const travelLocationSchema = z.object({
@@ -11,35 +11,17 @@ const travelLocationSchema = z.object({
   expiresAt: z.number().int().positive(),
 })
 
-async function getSessionUserId(request: Request, db: D1Database): Promise<string | null> {
-  const cookie = request.headers.get('Cookie') ?? ''
-  const token = cookie
-    .split(';')
-    .map((part) => part.trim())
-    .find((part) => part.startsWith('cherry_session='))
-    ?.slice('cherry_session='.length)
-  if (!token) return null
-
-  const tokenBytes = new TextEncoder().encode(decodeURIComponent(token))
-  const digest = await crypto.subtle.digest('SHA-256', tokenBytes)
-  const hash = Array.from(new Uint8Array(digest), (byte) =>
-    byte.toString(16).padStart(2, '0'),
-  ).join('')
-  const session = await db
-    .prepare('SELECT user_id FROM sessions WHERE id_hash = ? AND expires_at > ? LIMIT 1')
-    .bind(hash, Math.floor(Date.now() / 1000))
-    .first<{ user_id: string }>()
-  return session?.user_id ?? null
-}
-
-export const travelRoutes = new Hono<{ Bindings: Env }>()
+export const travelRoutes = new Hono<{
+  Bindings: Env
+  Variables: { user: AuthUser | null }
+}>()
 
 travelRoutes.get('/travel-location', async (context) => {
-  const userId = await getSessionUserId(context.req.raw, context.env.DB)
+  const userId = context.get('user')?.id
   if (!userId) return context.json({ error: 'Sign in to view your travel location.' }, 401)
 
-  const now = Math.floor(Date.now() / 1000)
-  const db = drizzle(context.env.DB)
+  const now = new Date()
+  const db = context.env.DRIZZLE
   const [location] = await db
     .select({
       cityId: travelLocations.cityId,
@@ -55,7 +37,7 @@ travelRoutes.get('/travel-location', async (context) => {
 })
 
 travelRoutes.put('/travel-location', async (context) => {
-  const userId = await getSessionUserId(context.req.raw, context.env.DB)
+  const userId = context.get('user')?.id
   if (!userId) return context.json({ error: 'Sign in to save a travel location.' }, 401)
 
   let payload: unknown
@@ -67,12 +49,17 @@ travelRoutes.put('/travel-location', async (context) => {
   const parsed = travelLocationSchema.safeParse(payload)
   if (!parsed.success) return context.json({ error: 'Choose a city and a valid expiry time.' }, 400)
 
-  const now = Math.floor(Date.now() / 1000)
-  if (parsed.data.expiresAt <= now || parsed.data.expiresAt > now + 30 * 24 * 60 * 60) {
+  const nowSeconds = Math.floor(Date.now() / 1000)
+  const now = new Date(nowSeconds * 1000)
+  const expiresAt = new Date(parsed.data.expiresAt * 1000)
+  if (
+    parsed.data.expiresAt <= nowSeconds ||
+    parsed.data.expiresAt > nowSeconds + 30 * 24 * 60 * 60
+  ) {
     return context.json({ error: 'Travel mode must expire within the next 30 days.' }, 400)
   }
 
-  const db = drizzle(context.env.DB)
+  const db = context.env.DRIZZLE
   const [city] = await db
     .select({ id: cities.id, countryId: cities.countryId, countryIso2: countries.iso2 })
     .from(cities)
@@ -90,7 +77,7 @@ travelRoutes.put('/travel-location', async (context) => {
       cityId: city.id,
       countryId: city.countryId,
       createdAt: now,
-      expiresAt: parsed.data.expiresAt,
+      expiresAt,
     })
     .onConflictDoUpdate({
       target: travelLocations.userId,
@@ -98,15 +85,15 @@ travelRoutes.put('/travel-location', async (context) => {
         cityId: city.id,
         countryId: city.countryId,
         createdAt: now,
-        expiresAt: parsed.data.expiresAt,
+        expiresAt,
       },
     })
   return context.json({ cityId: city.id, expiresAt: parsed.data.expiresAt })
 })
 
 travelRoutes.delete('/travel-location', async (context) => {
-  const userId = await getSessionUserId(context.req.raw, context.env.DB)
+  const userId = context.get('user')?.id
   if (!userId) return context.json({ error: 'Sign in to clear your travel location.' }, 401)
-  await drizzle(context.env.DB).delete(travelLocations).where(eq(travelLocations.userId, userId))
+  await context.env.DRIZZLE.delete(travelLocations).where(eq(travelLocations.userId, userId))
   return context.body(null, 204)
 })

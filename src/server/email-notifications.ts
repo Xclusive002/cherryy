@@ -85,8 +85,8 @@ async function sendMatchNotice(
   if (!match) return
   await email.send({
     to: recipient.email,
-    subject: 'You have a new match on Cherry',
-    text: 'You have a new mutual match on Cherry. Sign in to see who it is.',
+    subject: 'You have a new match on Cherryy',
+    text: 'You have a new mutual match on Cherryy. Sign in to see who it is.',
   })
 }
 
@@ -117,7 +117,7 @@ async function sendMessageNotice(
   if (!row || row.readAt || row.deliveredAt || Math.floor(Date.now() / 1000) - row.createdAt < 600)
     return
 
-  const room = env.CHAT_ROOM.get(env.CHAT_ROOM.idFromName(job.matchId))
+  const room = env.REALTIME.forMatch(job.matchId)
   const presenceResponse = await room.fetch('https://chat.internal/_internal/presence', {
     method: 'POST',
   })
@@ -136,8 +136,8 @@ async function sendMessageNotice(
   if (!recipient) return
   await email.send({
     to: recipient.email,
-    subject: 'A new message is waiting on Cherry',
-    text: 'You have a new message on Cherry. Sign in to read it.',
+    subject: 'A new message is waiting on Cherryy',
+    text: 'You have a new message on Cherryy. Sign in to read it.',
   })
 }
 

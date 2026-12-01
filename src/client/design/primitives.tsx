@@ -6,6 +6,7 @@ import {
   type ReactNode,
   type SelectHTMLAttributes,
 } from 'react'
+import Image from 'next/image'
 
 type ButtonVariant = 'primary' | 'quiet' | 'destructive'
 
@@ -42,15 +43,19 @@ export function DuotonePhoto({
   src,
   alt,
   className = '',
+  width = 1080,
+  height = 1080,
 }: {
   src: string
   alt: string
   className?: string
+  width?: number
+  height?: number
 }) {
   const [original, setOriginal] = useState(false)
   return (
     <figure className={`cherry-photo ${original ? 'is-original' : ''} ${className}`}>
-      <img src={src} alt={alt} />
+      <Image src={src} alt={alt} width={width} height={height} unoptimized />
       <button
         className="cherry-photo-toggle"
         type="button"
@@ -212,9 +217,10 @@ export function Avatar({
   size?: 'small' | 'medium' | 'large'
 }) {
   const initials = name.trim().slice(0, 1).toLocaleUpperCase() || '?'
+  const dimension = size === 'small' ? 40 : size === 'large' ? 96 : 64
   return (
     <span className={`cherry-avatar cherry-avatar--${size}`} aria-label={name} role="img">
-      {src ? <img src={src} alt="" /> : initials}
+      {src ? <Image src={src} alt="" width={dimension} height={dimension} unoptimized /> : initials}
     </span>
   )
 }

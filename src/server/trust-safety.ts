@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import { reportReasonSchema, reportStatusSchema, type ReportReason } from '../shared/enums'
 import { createUlid } from './auth-helpers'
+import { countryNoticeForCode } from './country-availability'
 import type { Env } from './env'
 import type { AppContext, AuthUser } from './session'
 
@@ -34,7 +35,7 @@ function countryNotices(env: Env): Map<string, string> {
       [...blocked].map((code) => [
         code,
         customNotices[code] ??
-          'Cherry is not available in your country. Check back later for updates.',
+          'Cherryy is not available in your country. Check back later for updates.',
       ]),
     )
   } catch {
@@ -122,8 +123,8 @@ export async function recordReport(
     .bind(report.targetId, report.targetId)
     .all<{ id: string }>()
   for (const match of activeMatches.results) {
-    const stub = env.CHAT_ROOM.get(env.CHAT_ROOM.idFromName(match.id))
-    const response = await stub.fetch('https://chat.internal/_internal/close', { method: 'POST' })
+    const room = env.REALTIME.forMatch(match.id)
+    const response = await room.fetch('https://chat.internal/_internal/close', { method: 'POST' })
     if (!response.ok) throw new Error('An active chat could not be closed for safety review.')
   }
 }
@@ -220,8 +221,8 @@ trustSafetyRoutes.post('/users/:targetId/block', async (context) => {
     ).bind(user.id, targetId.data, targetId.data, user.id),
   ])
   for (const match of matches.results) {
-    const stub = context.env.CHAT_ROOM.get(context.env.CHAT_ROOM.idFromName(match.id))
-    const response = await stub.fetch('https://chat.internal/_internal/close', { method: 'POST' })
+    const room = context.env.REALTIME.forMatch(match.id)
+    const response = await room.fetch('https://chat.internal/_internal/close', { method: 'POST' })
     if (!response.ok) return context.json({ error: 'The conversation could not be closed.' }, 503)
   }
   return context.json({ ok: true })
@@ -308,14 +309,14 @@ trustSafetyRoutes.get('/admin/photos/:photoId/image', async (context) => {
   const photoId = z.string().min(1).max(64).safeParse(context.req.param('photoId'))
   if (!photoId.success) return context.json({ error: 'Photo not found.' }, 404)
   const row = await context.env.DB.prepare(
-    `SELECT ph.r2_key AS r2Key FROM photos ph
+    `SELECT ph.storage_key AS storageKey FROM photos ph
      INNER JOIN users u ON u.id = ph.user_id
      WHERE ph.id = ? AND ph.moderation_status = 'pending'`,
   )
     .bind(photoId.data)
-    .first<{ r2Key: string }>()
+    .first<{ storageKey: string }>()
   if (!row) return context.json({ error: 'Photo not found.' }, 404)
-  const object = await context.env.MEDIA.get(row.r2Key)
+  const object = await context.env.STORAGE.get(row.storageKey)
   if (!object) return context.json({ error: 'Photo file is unavailable.' }, 404)
   return new Response(object.body, {
     headers: {
@@ -417,5 +418,5 @@ trustSafetyRoutes.get('/admin/audit', async (context) => {
 })
 
 export function countryNoticeFor(env: Env, code: string): string | null {
-  return countryNotices(env).get(code.toUpperCase()) ?? null
+  return countryNoticeForCode(code, env.BLOCKED_COUNTRIES, env.BLOCKED_COUNTRY_NOTICES)
 }

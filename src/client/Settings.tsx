@@ -414,7 +414,7 @@ export default function SettingsPage() {
     <main className="settings-shell">
       <header className="settings-header">
         <Link className="cherry-wordmark" to="/app">
-          Cherry
+          Cherryy
         </Link>
         <nav aria-label="Main navigation">
           <Link to="/app">Discover</Link>
@@ -675,7 +675,7 @@ export default function SettingsPage() {
               <aside className="settings-privacy-note">
                 <h3>Your location stays coarse</h3>
                 <p>
-                  Cherry stores your selected city and coordinates rounded to about a kilometre. We
+                  Cherryy stores your selected city and coordinates rounded to about a kilometre. We
                   do not save precise browser location. Other people see your city and a distance
                   band, never your coordinates.
                 </p>
@@ -786,7 +786,7 @@ export default function SettingsPage() {
                   settings.data.blockedUsers.map((blocked) => (
                     <div className="settings-blocked-person" key={blocked.userId}>
                       <p>
-                        {blocked.displayName || 'Cherry member'}
+                        {blocked.displayName || 'Cherryy member'}
                         {blocked.cityName ? ` · ${blocked.cityName}` : ''}
                         {blocked.countryName ? `, ${blocked.countryName}` : ''}
                       </p>

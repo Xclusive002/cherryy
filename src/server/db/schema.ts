@@ -1,473 +1,432 @@
 import { sql } from 'drizzle-orm'
 import {
+  customType,
   check,
+  date,
+  doublePrecision,
+  boolean,
   index,
   integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  pgSchema,
   primaryKey,
-  real,
-  sqliteTable,
   text,
-  unique,
+  timestamp,
   uniqueIndex,
-} from 'drizzle-orm/sqlite-core'
+  uuid,
+  varchar,
+} from 'drizzle-orm/pg-core'
 
-export type UserStatus = 'pending' | 'active' | 'paused' | 'banned' | 'deleted'
-export type DistanceUnit = 'km' | 'mi'
-export type Intent = 'tonight' | 'this_week' | 'flexible' | 'ongoing_casual'
-export type Visibility = 'everyone' | 'liked_only' | 'hidden'
-export type ModerationStatus = 'pending' | 'approved' | 'rejected'
-export type SwipeAction = 'like' | 'pass' | 'super'
-export type ReportReason =
-  'underage' | 'harassment' | 'fake_profile' | 'scam' | 'explicit_content' | 'other'
-export type ReportStatus = 'open' | 'actioned' | 'dismissed'
+export const distanceUnitEnum = pgEnum('distance_unit', ['km', 'mi'])
+export const intentEnum = pgEnum('intent', ['tonight', 'this_week', 'flexible', 'ongoing_casual'])
+export const visibilityEnum = pgEnum('visibility', ['everyone', 'liked_only', 'hidden'])
+export const profileStatusEnum = pgEnum('profile_status', [
+  'pending',
+  'active',
+  'inactive',
+  'banned',
+])
+export const moderationStatusEnum = pgEnum('moderation_status', ['pending', 'approved', 'rejected'])
+export const swipeActionEnum = pgEnum('swipe_action', ['like', 'pass', 'super'])
+export const accountDeletionStatusEnum = pgEnum('account_deletion_status', [
+  'queued',
+  'processing',
+  'failed',
+  'completed',
+])
+export const reportReasonEnum = pgEnum('report_reason', [
+  'underage',
+  'harassment',
+  'fake_profile',
+  'scam',
+  'explicit_content',
+  'other',
+])
+export const reportStatusEnum = pgEnum('report_status', ['open', 'actioned', 'dismissed'])
 
-export const users = sqliteTable(
-  'users',
-  {
-    id: text('id').primaryKey(),
-    googleSub: text('google_sub').notNull().unique(),
-    email: text('email').notNull(),
-    emailVerified: integer('email_verified', { mode: 'boolean' }).notNull().default(false),
-    createdAt: integer('created_at').notNull(),
-    lastActiveAt: integer('last_active_at').notNull(),
-    status: text('status').$type<UserStatus>().notNull().default('pending'),
-    isAdmin: integer('is_admin', { mode: 'boolean' }).notNull().default(false),
-    safetyHoldAt: integer('safety_hold_at'),
-    discoveryPausedAt: integer('discovery_paused_at'),
-  },
-  (table) => [
-    check(
-      'users_status_check',
-      sql`${table.status} in ('pending','active','paused','banned','deleted')`,
-    ),
-    index('users_status_last_active_idx').on(table.status, table.lastActiveAt),
-  ],
-)
+const geographyPoint = customType<{ data: string; driverData: string }>({
+  dataType: () => 'extensions.geography(Point,4326)',
+})
+const authUsers = pgSchema('auth').table('users', { id: uuid('id') })
 
-export const accountSettings = sqliteTable(
-  'account_settings',
-  {
-    userId: text('user_id')
-      .primaryKey()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    pauseChatAllowed: integer('pause_chat_allowed', { mode: 'boolean' }).notNull().default(true),
-    notifyNewMatches: integer('notify_new_matches', { mode: 'boolean' }).notNull().default(true),
-    notifyNewMessages: integer('notify_new_messages', { mode: 'boolean' }).notNull().default(true),
-    updatedAt: integer('updated_at').notNull(),
-  },
-  (table) => [
-    check('account_settings_pause_chat_check', sql`${table.pauseChatAllowed} in (0,1)`),
-    check('account_settings_matches_check', sql`${table.notifyNewMatches} in (0,1)`),
-    check('account_settings_messages_check', sql`${table.notifyNewMessages} in (0,1)`),
-  ],
-)
+export type DistanceUnit = (typeof distanceUnitEnum.enumValues)[number]
+export type Intent = (typeof intentEnum.enumValues)[number]
+export type Visibility = (typeof visibilityEnum.enumValues)[number]
+export type ModerationStatus = (typeof moderationStatusEnum.enumValues)[number]
+export type SwipeAction = (typeof swipeActionEnum.enumValues)[number]
+export type ReportReason = (typeof reportReasonEnum.enumValues)[number]
+export type ReportStatus = (typeof reportStatusEnum.enumValues)[number]
 
-export const accountJobs = sqliteTable(
-  'account_jobs',
-  {
-    id: text('id').primaryKey(),
-    userId: text('user_id'),
-    type: text('type').notNull(),
-    status: text('status').notNull().default('queued'),
-    createdAt: integer('created_at').notNull(),
-    completedAt: integer('completed_at'),
-    error: text('error'),
-  },
-  (table) => [
-    check('account_jobs_type_check', sql`${table.type} in ('export','delete')`),
-    check(
-      'account_jobs_status_check',
-      sql`${table.status} in ('queued','processing','completed','failed','cancelled')`,
-    ),
-    index('account_jobs_user_created_idx').on(table.userId, table.createdAt),
-    index('account_jobs_status_created_idx').on(table.status, table.createdAt),
-  ],
-)
-
-export const accountExports = sqliteTable(
-  'account_exports',
-  {
-    id: text('id').primaryKey(),
-    userId: text('user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    objectKey: text('object_key').notNull(),
-    tokenHash: text('token_hash').notNull().unique(),
-    createdAt: integer('created_at').notNull(),
-    expiresAt: integer('expires_at').notNull(),
-  },
-  (table) => [
-    index('account_exports_user_idx').on(table.userId),
-    index('account_exports_expiry_idx').on(table.expiresAt),
-  ],
-)
-
-export const sessions = sqliteTable(
-  'sessions',
-  {
-    idHash: text('id_hash').primaryKey(),
-    userId: text('user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    expiresAt: integer('expires_at').notNull(),
-    createdAt: integer('created_at').notNull(),
-    userAgentHash: text('user_agent_hash'),
-  },
-  (table) => [
-    index('sessions_user_id_idx').on(table.userId),
-    index('sessions_user_expires_idx').on(table.userId, table.expiresAt),
-  ],
-)
-
-export const countries = sqliteTable(
+export const countries = pgTable(
   'countries',
   {
-    id: text('id').primaryKey(),
-    iso2: text('iso2').notNull().unique(),
+    id: uuid('id').primaryKey().defaultRandom(),
+    iso2: varchar('iso2', { length: 2 }).notNull().unique(),
     name: text('name').notNull(),
     phoneCode: text('phone_code'),
-    defaultDistanceUnit: text('default_distance_unit')
-      .$type<DistanceUnit>()
-      .notNull()
-      .default('km'),
-    currency: text('currency'),
+    defaultDistanceUnit: distanceUnitEnum('default_distance_unit').notNull().default('km'),
+    currency: varchar('currency', { length: 3 }),
   },
-  (table) => [
-    check('countries_distance_unit_check', sql`${table.defaultDistanceUnit} in ('km','mi')`),
-  ],
+  (table) => [index('countries_name_idx').on(table.name)],
 )
 
-export const states = sqliteTable(
+export const states = pgTable(
   'states',
   {
-    id: text('id').primaryKey(),
-    countryId: text('country_id')
+    id: uuid('id').primaryKey().defaultRandom(),
+    countryId: uuid('country_id')
       .notNull()
       .references(() => countries.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     code: text('code'),
-    lat: real('lat'),
-    lng: real('lng'),
+    lat: doublePrecision('lat'),
+    lng: doublePrecision('lng'),
   },
-  (table) => [index('states_country_name_idx').on(table.countryId, table.name)],
+  (table) => [
+    index('states_country_id_idx').on(table.countryId),
+    index('states_country_name_idx').on(table.countryId, table.name),
+  ],
 )
 
-export const cities = sqliteTable(
+export const cities = pgTable(
   'cities',
   {
-    id: text('id').primaryKey(),
-    stateId: text('state_id').references(() => states.id, { onDelete: 'cascade' }),
-    countryId: text('country_id')
+    id: uuid('id').primaryKey().defaultRandom(),
+    stateId: uuid('state_id').references(() => states.id, { onDelete: 'set null' }),
+    countryId: uuid('country_id')
       .notNull()
       .references(() => countries.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
-    lat: real('lat'),
-    lng: real('lng'),
+    lat: doublePrecision('lat'),
+    lng: doublePrecision('lng'),
+    geog: geographyPoint('geog'),
     timezone: text('timezone'),
     population: integer('population'),
   },
   (table) => [
-    index('cities_country_name_idx').on(table.countryId, table.name),
+    index('cities_state_id_idx').on(table.stateId),
+    index('cities_country_id_idx').on(table.countryId),
     index('cities_state_name_idx').on(table.stateId, table.name),
-    index('cities_lat_lng_idx').on(table.lat, table.lng),
+    index('cities_country_name_idx').on(table.countryId, table.name),
+    index('cities_geog_gist_idx').using('gist', table.geog),
   ],
 )
 
-export const travelLocations = sqliteTable(
-  'travel_locations',
-  {
-    userId: text('user_id')
-      .primaryKey()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    cityId: text('city_id')
-      .notNull()
-      .references(() => cities.id, { onDelete: 'cascade' }),
-    countryId: text('country_id')
-      .notNull()
-      .references(() => countries.id, { onDelete: 'cascade' }),
-    createdAt: integer('created_at').notNull(),
-    expiresAt: integer('expires_at').notNull(),
-  },
-  (table) => [
-    index('travel_locations_city_idx').on(table.cityId),
-    index('travel_locations_country_idx').on(table.countryId),
-    index('travel_locations_expires_idx').on(table.expiresAt),
-  ],
-)
-
-export const profiles = sqliteTable(
+export const profiles = pgTable(
   'profiles',
   {
-    userId: text('user_id')
+    id: uuid('id')
       .primaryKey()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    displayName: text('display_name').notNull(),
-    dob: text('dob').notNull(),
-    gender: text('gender').notNull(),
-    bio: text('bio'),
-    languageCodes: text('language_codes').notNull().default('[]'),
-    verifiedPhotoAt: integer('verified_photo_at'),
-    countryCode: text('country_code').notNull(),
-    stateId: text('state_id').references(() => states.id, { onDelete: 'set null' }),
-    cityId: text('city_id').references(() => cities.id, { onDelete: 'set null' }),
-    latCoarse: real('lat_coarse'),
-    lngCoarse: real('lng_coarse'),
-    geohash6: text('geohash6'),
+      .references(() => authUsers.id, { onDelete: 'cascade' }),
+    status: profileStatusEnum('status').notNull().default('pending'),
+    displayName: varchar('display_name', { length: 80 }),
+    dateOfBirth: date('date_of_birth'),
+    gender: text('gender'),
+    bio: varchar('bio', { length: 500 }),
+    languageCodes: text('language_codes')
+      .array()
+      .notNull()
+      .default(sql`ARRAY[]::text[]`),
+    verifiedPhotoAt: timestamp('verified_photo_at', { withTimezone: true, mode: 'date' }),
+    countryCode: varchar('country_code', { length: 2 }).references(() => countries.iso2, {
+      onDelete: 'restrict',
+    }),
+    stateId: uuid('state_id').references(() => states.id, { onDelete: 'set null' }),
+    cityId: uuid('city_id').references(() => cities.id, { onDelete: 'set null' }),
+    geog: geographyPoint('geog'),
     timezone: text('timezone'),
-    distanceUnit: text('distance_unit').$type<DistanceUnit>().notNull().default('km'),
+    distanceUnit: distanceUnitEnum('distance_unit').notNull().default('km'),
     onboardingStep: integer('onboarding_step').notNull().default(0),
-    onboardingDoneAt: integer('onboarding_done_at'),
+    onboardingDoneAt: timestamp('onboarding_done_at', { withTimezone: true, mode: 'date' }),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
   },
   (table) => [
-    check('profiles_distance_unit_check', sql`${table.distanceUnit} in ('km','mi')`),
-    index('profiles_country_state_city_idx').on(table.countryCode, table.stateId, table.cityId),
-    index('profiles_geohash6_idx').on(table.geohash6),
-    index('profiles_lat_lng_idx').on(table.latCoarse, table.lngCoarse),
+    index('profiles_status_onboarding_idx').on(table.status, table.onboardingDoneAt),
+    index('profiles_country_code_idx').on(table.countryCode),
     index('profiles_state_id_idx').on(table.stateId),
     index('profiles_city_id_idx').on(table.cityId),
+    index('profiles_geog_gist_idx').using('gist', table.geog),
   ],
 )
 
-export const onboardingDrafts = sqliteTable(
-  'onboarding_drafts',
-  {
-    userId: text('user_id')
-      .primaryKey()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    currentStep: text('current_step').notNull().default('dob'),
-    draftJson: text('draft_json').notNull().default('{}'),
-    updatedAt: integer('updated_at').notNull(),
-  },
-  (table) => [index('onboarding_drafts_step_idx').on(table.currentStep, table.updatedAt)],
-)
-
-export const preferences = sqliteTable(
+export const preferences = pgTable(
   'preferences',
   {
-    userId: text('user_id')
+    profileId: uuid('profile_id')
       .primaryKey()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    seekingGenders: text('seeking_genders').notNull().default('[]'),
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    seekingGenders: text('seeking_genders')
+      .array()
+      .notNull()
+      .default(sql`ARRAY[]::text[]`),
     ageMin: integer('age_min').notNull().default(18),
     ageMax: integer('age_max').notNull().default(99),
     maxDistanceKm: integer('max_distance_km').notNull().default(50),
-    sameCountryOnly: integer('same_country_only', { mode: 'boolean' }).notNull().default(false),
-    intent: text('intent').$type<Intent>().notNull().default('flexible'),
-    intentNote: text('intent_note'),
+    sameCountryOnly: boolean('same_country_only').notNull().default(false),
+    intent: intentEnum('intent').notNull().default('flexible'),
+    intentNote: varchar('intent_note', { length: 240 }),
     availabilityMask: integer('availability_mask').notNull().default(0),
-    canHost: integer('can_host', { mode: 'boolean' }),
-    vibeTags: text('vibe_tags').notNull().default('[]'),
-    dealbreakers: text('dealbreakers').notNull().default('[]'),
-    visibility: text('visibility').$type<Visibility>().notNull().default('everyone'),
+    canHost: boolean('can_host'),
+    vibeTags: text('vibe_tags')
+      .array()
+      .notNull()
+      .default(sql`ARRAY[]::text[]`),
+    dealbreakers: text('dealbreakers')
+      .array()
+      .notNull()
+      .default(sql`ARRAY[]::text[]`),
+    visibility: visibilityEnum('visibility').notNull().default('everyone'),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
   },
   (table) => [
-    check(
-      'preferences_intent_check',
-      sql`${table.intent} in ('tonight','this_week','flexible','ongoing_casual')`,
-    ),
-    check(
-      'preferences_visibility_check',
-      sql`${table.visibility} in ('everyone','liked_only','hidden')`,
-    ),
-    check(
-      'preferences_age_check',
-      sql`${table.ageMin} >= 18 and ${table.ageMax} >= ${table.ageMin}`,
-    ),
-    check(
-      'preferences_mask_check',
-      sql`${table.availabilityMask} >= 0 and ${table.availabilityMask} <= 268435455`,
-    ),
     index('preferences_visibility_intent_idx').on(table.visibility, table.intent),
+    index('preferences_age_range_idx').on(table.ageMin, table.ageMax),
+    index('preferences_seeking_genders_gin_idx').using('gin', table.seekingGenders),
+    index('preferences_vibe_tags_gin_idx').using('gin', table.vibeTags),
+    index('preferences_dealbreakers_gin_idx').using('gin', table.dealbreakers),
   ],
 )
 
-export const photos = sqliteTable(
+export const photos = pgTable(
   'photos',
   {
-    id: text('id').primaryKey(),
-    userId: text('user_id')
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
       .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    r2Key: text('r2_key').notNull(),
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    storageKey: text('storage_key').notNull(),
     position: integer('position').notNull(),
     width: integer('width').notNull(),
     height: integer('height').notNull(),
-    moderationStatus: text('moderation_status')
-      .$type<ModerationStatus>()
-      .notNull()
-      .default('pending'),
-    createdAt: integer('created_at').notNull(),
+    moderationStatus: moderationStatusEnum('moderation_status').notNull().default('pending'),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
   },
   (table) => [
-    check(
-      'photos_moderation_check',
-      sql`${table.moderationStatus} in ('pending','approved','rejected')`,
-    ),
     uniqueIndex('photos_user_position_unique').on(table.userId, table.position),
-    index('photos_user_moderation_idx').on(table.userId, table.moderationStatus),
+    index('photos_user_id_idx').on(table.userId),
+    index('photos_moderation_queue_idx').on(table.moderationStatus, table.createdAt),
   ],
 )
 
-export const swipes = sqliteTable(
+export const swipes = pgTable(
   'swipes',
   {
-    id: text('id').primaryKey(),
-    actorId: text('actor_id')
+    id: uuid('id').primaryKey().defaultRandom(),
+    actorId: uuid('actor_id')
       .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    targetId: text('target_id')
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    targetId: uuid('target_id')
       .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    action: text('action').$type<SwipeAction>().notNull(),
-    createdAt: integer('created_at').notNull(),
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    action: swipeActionEnum('action').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
   },
   (table) => [
-    check('swipes_action_check', sql`${table.action} in ('like','pass','super')`),
-    unique('swipes_actor_target_unique').on(table.actorId, table.targetId),
+    uniqueIndex('swipes_actor_target_unique').on(table.actorId, table.targetId),
     index('swipes_actor_created_idx').on(table.actorId, table.createdAt),
     index('swipes_target_created_idx').on(table.targetId, table.createdAt),
   ],
 )
 
-export const matches = sqliteTable(
+export const matches = pgTable(
   'matches',
   {
-    id: text('id').primaryKey(),
-    userA: text('user_a')
+    id: uuid('id').primaryKey().defaultRandom(),
+    userA: uuid('user_a')
       .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    userB: text('user_b')
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    userB: uuid('user_b')
       .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    createdAt: integer('created_at').notNull(),
-    unmatchedAt: integer('unmatched_at'),
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+    unmatchedAt: timestamp('unmatched_at', { withTimezone: true, mode: 'date' }),
   },
   (table) => [
-    check('matches_order_check', sql`${table.userA} < ${table.userB}`),
-    unique('matches_user_pair_unique').on(table.userA, table.userB),
-    index('matches_user_b_idx').on(table.userB),
+    uniqueIndex('matches_user_pair_unique').on(table.userA, table.userB),
+    index('matches_user_a_created_idx').on(table.userA, table.createdAt),
+    index('matches_user_b_created_idx').on(table.userB, table.createdAt),
+    check('matches_user_order_check', sql`${table.userA} < ${table.userB}`),
   ],
 )
 
-export const messages = sqliteTable(
+export const messages = pgTable(
   'messages',
   {
-    id: text('id').primaryKey(),
-    matchId: text('match_id')
+    id: uuid('id').primaryKey().defaultRandom(),
+    matchId: uuid('match_id')
       .notNull()
       .references(() => matches.id, { onDelete: 'cascade' }),
-    senderId: text('sender_id')
+    senderId: uuid('sender_id')
       .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    body: text('body').notNull(),
-    clientId: text('client_id'),
-    createdAt: integer('created_at').notNull(),
-    deliveredAt: integer('delivered_at'),
-    readAt: integer('read_at'),
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    body: varchar('body', { length: 2000 }).notNull(),
+    clientId: uuid('client_id'),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+    deliveredAt: timestamp('delivered_at', { withTimezone: true, mode: 'date' }),
+    readAt: timestamp('read_at', { withTimezone: true, mode: 'date' }),
   },
   (table) => [
+    index('messages_match_id_idx').on(table.matchId),
+    index('messages_sender_id_idx').on(table.senderId),
     index('messages_match_created_idx').on(table.matchId, table.createdAt),
     index('messages_match_read_idx').on(table.matchId, table.readAt),
-    index('messages_sender_idx').on(table.senderId),
     uniqueIndex('messages_sender_client_unique').on(table.matchId, table.senderId, table.clientId),
   ],
 )
 
-export const blocks = sqliteTable(
+export const blocks = pgTable(
   'blocks',
   {
-    blockerId: text('blocker_id')
+    blockerId: uuid('blocker_id')
       .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    blockedId: text('blocked_id')
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    blockedId: uuid('blocked_id')
       .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    createdAt: integer('created_at').notNull(),
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
   },
   (table) => [
     primaryKey({ columns: [table.blockerId, table.blockedId] }),
-    check('blocks_not_self_check', sql`${table.blockerId} != ${table.blockedId}`),
-    index('blocks_blocked_idx').on(table.blockedId),
+    index('blocks_blocked_id_idx').on(table.blockedId),
+    check('blocks_not_self_check', sql`${table.blockerId} <> ${table.blockedId}`),
   ],
 )
 
-export const reports = sqliteTable(
+export const reports = pgTable(
   'reports',
   {
-    id: text('id').primaryKey(),
-    reporterId: text('reporter_id')
+    id: uuid('id').primaryKey().defaultRandom(),
+    reporterId: uuid('reporter_id')
       .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    targetId: text('target_id')
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    targetId: uuid('target_id')
       .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    matchId: text('match_id').references(() => matches.id, { onDelete: 'set null' }),
-    reason: text('reason').$type<ReportReason>().notNull(),
-    details: text('details'),
-    status: text('status').$type<ReportStatus>().notNull().default('open'),
-    createdAt: integer('created_at').notNull(),
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    matchId: uuid('match_id').references(() => matches.id, { onDelete: 'set null' }),
+    reason: reportReasonEnum('reason').notNull(),
+    details: varchar('details', { length: 2000 }),
+    status: reportStatusEnum('status').notNull().default('open'),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true, mode: 'date' }),
   },
   (table) => [
-    check(
-      'reports_reason_check',
-      sql`${table.reason} in ('underage','harassment','fake_profile','scam','explicit_content','other')`,
-    ),
-    check('reports_status_check', sql`${table.status} in ('open','actioned','dismissed')`),
+    index('reports_reporter_id_idx').on(table.reporterId),
+    index('reports_target_id_idx').on(table.targetId),
+    index('reports_match_id_idx').on(table.matchId),
     index('reports_status_created_idx').on(table.status, table.createdAt),
-    index('reports_target_idx').on(table.targetId),
-    index('reports_reporter_idx').on(table.reporterId),
-    index('reports_match_idx').on(table.matchId),
+    index('reports_underage_open_target_idx')
+      .on(table.targetId)
+      .where(sql`${table.status} = 'open' AND ${table.reason} = 'underage'`),
   ],
 )
 
-export const adminActions = sqliteTable(
-  'admin_actions',
-  {
-    id: text('id').primaryKey(),
-    actorId: text('actor_id'),
-    action: text('action').notNull(),
-    targetUserId: text('target_user_id').references(() => users.id, { onDelete: 'set null' }),
-    reportId: text('report_id').references(() => reports.id, { onDelete: 'set null' }),
-    photoId: text('photo_id').references(() => photos.id, { onDelete: 'set null' }),
-    details: text('details').notNull().default('{}'),
-    createdAt: integer('created_at').notNull(),
-  },
-  (table) => [
-    index('admin_actions_actor_created_idx').on(table.actorId, table.createdAt),
-    index('admin_actions_target_created_idx').on(table.targetUserId, table.createdAt),
-    index('admin_actions_report_idx').on(table.reportId),
-    index('admin_actions_photo_idx').on(table.photoId),
-  ],
-)
-
-export const feedQueue = sqliteTable(
+export const feedQueue = pgTable(
   'feed_queue',
   {
-    userId: text('user_id')
+    userId: uuid('user_id')
       .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    candidateId: text('candidate_id')
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    candidateId: uuid('candidate_id')
       .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    score: real('score').notNull(),
-    reasons: text('reasons').notNull().default('[]'),
-    createdAt: integer('created_at').notNull(),
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    score: doublePrecision('score').notNull(),
+    reasons: text('reasons')
+      .array()
+      .notNull()
+      .default(sql`ARRAY[]::text[]`),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
   },
   (table) => [
     primaryKey({ columns: [table.userId, table.candidateId] }),
+    index('feed_queue_candidate_id_idx').on(table.candidateId),
     index('feed_queue_user_score_idx').on(table.userId, table.score),
-    index('feed_queue_candidate_idx').on(table.candidateId),
   ],
 )
 
-export const userSignals = sqliteTable('user_signals', {
-  userId: text('user_id')
+export const userSignals = pgTable('user_signals', {
+  userId: uuid('user_id')
     .primaryKey()
-    .references(() => users.id, { onDelete: 'cascade' }),
-  prefVector: text('pref_vector').notNull().default('[]'),
+    .references(() => profiles.id, { onDelete: 'cascade' }),
+  prefVector: jsonb('pref_vector')
+    .$type<Record<string, number> | number[]>()
+    .notNull()
+    .default(sql`'[]'::jsonb`),
   impressionsToday: integer('impressions_today').notNull().default(0),
-  impressionsDay: text('impressions_day').notNull(),
+  impressionsDay: date('impressions_day').notNull(),
   likesSentToday: integer('likes_sent_today').notNull().default(0),
-  responseRate: real('response_rate').notNull().default(0),
-  updatedAt: integer('updated_at').notNull(),
+  responseRate: doublePrecision('response_rate').notNull().default(0),
+  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+  decayedAt: timestamp('decayed_at', { withTimezone: true, mode: 'date' }),
 })
+
+export const accountDeletionRequests = pgTable(
+  'account_deletion_requests',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id'),
+    status: accountDeletionStatusEnum('status').notNull().default('queued'),
+    attempts: integer('attempts').notNull().default(0),
+    requestedAt: timestamp('requested_at', { withTimezone: true, mode: 'date' })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+    completedAt: timestamp('completed_at', { withTimezone: true, mode: 'date' }),
+  },
+  (table) => [
+    index('account_deletion_status_requested_idx').on(table.status, table.requestedAt),
+    uniqueIndex('account_deletion_active_user_idx')
+      .on(table.userId)
+      .where(sql`${table.status} IN ('queued', 'processing', 'failed')`),
+  ],
+)
+
+export const cronJobState = pgTable('cron_job_state', {
+  jobName: varchar('job_name', { length: 80 }).primaryKey(),
+  cursorUserId: uuid('cursor_user_id').references(() => profiles.id, { onDelete: 'set null' }),
+  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+})
+
+export const auditLog = pgTable(
+  'audit_log',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    actorId: uuid('actor_id').references(() => profiles.id, { onDelete: 'set null' }),
+    action: text('action').notNull(),
+    targetId: uuid('target_id'),
+    details: text('details').notNull().default('{}'),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('audit_log_actor_created_idx').on(table.actorId, table.createdAt),
+    index('audit_log_target_created_idx').on(table.targetId, table.createdAt),
+    index('audit_log_action_created_idx').on(table.action, table.createdAt),
+  ],
+)
+
+export const travelLocations = pgTable(
+  'travel_locations',
+  {
+    userId: uuid('user_id')
+      .primaryKey()
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    cityId: uuid('city_id')
+      .notNull()
+      .references(() => cities.id, { onDelete: 'cascade' }),
+    countryId: uuid('country_id')
+      .notNull()
+      .references(() => countries.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+    expiresAt: timestamp('expires_at', { withTimezone: true, mode: 'date' }).notNull(),
+  },
+  (table) => [
+    index('travel_locations_city_id_idx').on(table.cityId),
+    index('travel_locations_country_id_idx').on(table.countryId),
+    index('travel_locations_expires_at_idx').on(table.expiresAt),
+  ],
+)
+
+export { check }

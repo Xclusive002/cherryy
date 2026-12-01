@@ -2,7 +2,6 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import { reportReasonSchema } from '../shared/enums'
 import type { Env } from './env'
-import { isCsrfRequestAllowed } from './auth-helpers'
 import type { AppContext, AuthUser } from './session'
 import { recordReport } from './trust-safety'
 
@@ -64,7 +63,7 @@ function encodeCursor(createdAt: number, id: string): string {
 }
 
 function chatRoom(env: Env, matchId: string) {
-  return env.CHAT_ROOM.get(env.CHAT_ROOM.idFromName(matchId))
+  return env.REALTIME.forMatch(matchId)
 }
 
 async function notifyRoom(
@@ -80,26 +79,6 @@ async function notifyRoom(
   })
   if (!response.ok) throw new Error(`The chat room did not accept ${path}.`)
 }
-
-chatRoutes.get('/chat/:matchId/ws', async (context) => {
-  const user = context.get('user')
-  if (!user) return context.json({ error: 'Sign in to open this conversation.' }, 401)
-  const appUrl = context.env.APP_URL ?? context.req.url
-  if (!isCsrfRequestAllowed(context.req.raw, appUrl)) {
-    return context.json({ error: 'This chat connection did not pass the origin check.' }, 403)
-  }
-  const matchId = z.string().min(1).max(64).safeParse(context.req.param('matchId'))
-  if (!matchId.success) return context.json({ error: 'This conversation is not available.' }, 404)
-  const match = await activeMatch(context, matchId.data, user)
-  if (!match) return context.json({ error: 'This conversation is not available.' }, 404)
-
-  const id = context.env.CHAT_ROOM.idFromName(match.id)
-  const stub = context.env.CHAT_ROOM.get(id)
-  const headers = new Headers(context.req.raw.headers)
-  headers.set('x-cherry-user-id', user.id)
-  headers.set('x-cherry-match-id', match.id)
-  return stub.fetch(new Request(context.req.raw, { headers }))
-})
 
 chatRoutes.get('/matches/:matchId/messages', async (context) => {
   const user = context.get('user')

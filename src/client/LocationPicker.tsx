@@ -360,7 +360,7 @@ export default function LocationPicker({
       <div className="location-picker-heading">
         <p className="eyebrow">Set the scene</p>
         <h2>Where are you tonight?</h2>
-        <p>Pick a city anywhere. Your exact location stays private.</p>
+        <p>Pick a city in an available African country. Your exact location stays private.</p>
       </div>
 
       <button

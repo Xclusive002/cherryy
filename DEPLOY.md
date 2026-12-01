@@ -1,452 +1,312 @@
-# Cherry production deployment
+# Production deployment runbook
 
-This runbook prepares independent staging and production environments. The
-commands below are examples for the Wrangler version pinned by this project.
-Replace `YOUR_ACCOUNT`, `YOUR_DOMAIN`, and all `TODO-*` values with your own
-values. No Cloudflare resources are created by this document or by preparing
-these files.
+This runbook configures staging and production infrastructure and the guarded
+deployment pipeline. It does not create resources, run migrations, or deploy
+anything by itself. Do not launch to users until the open cutover and
+authorization items in [MIGRATION.md](./MIGRATION.md) are closed and the
+production checklist below is approved.
 
-## Do these steps in order
+## 1. Create Supabase staging and production
 
-1. Install Node.js 24 and prepare the repo in section 0.
-2. Create Cloudflare resources and fill in the IDs in section 1.
-3. Apply migrations in section 2. Do not use the Los Angeles-only sample for a
-   public launch.
-4. Configure GitHub Actions credentials and push the config to `main` using
-   section 7. That first successful workflow creates the staging Worker.
-5. Attach the staging domain in section 4. Create the staging Turnstile widget,
-   then return to section 3 to set its runtime secrets. Configure Google OAuth
-   in section 5 and test the full staging flow.
-6. Review and seed the global location catalogue in section 2. Verify staging
-   before seeding production.
-7. Prepare production Google OAuth and Turnstile widgets, then create the
-   production GitHub environment and required reviewers in section 7. Push a
-   version tag to create the production Worker.
-8. After that first production deploy, set production runtime secrets in
-   section 3 and attach its custom domain in section 4.
-9. Finish the Cloudflare security settings and run the smoke test in sections
-   6 and 8.
+Use separate Supabase projects for `staging` and `production`, in the same
+region as the Vercel functions. Supabase Branching can replace a separate
+staging project if the team has that feature enabled, but keep production
+isolated from preview data. Set a unique database password for each project
+and store it only in the relevant secret manager.
 
-Do not go live with the sample Los Angeles-only location seed. The automated
-deploy workflow cannot substitute for your Cloudflare IDs, secrets, OAuth
-configuration, location-data review, or staging test.
+For each project:
 
-### 0. Get the code and prepare your terminal
+1. In **Database → Extensions**, enable PostGIS. Migration `0000` also creates
+   the extension in the `extensions` schema; verify it is enabled before
+   applying the migration set.
+2. In **Project Settings → Database → Connection string**, copy both:
+   - **Transaction pooler** to `DATABASE_URL` for application queries. Use
+     port `6543` and the transaction pooler's username. The runtime config uses
+     `prepare: false`.
+   - **Direct connection** to the environment-specific GitHub Actions secret
+     `SUPABASE_STAGING_DIRECT_URL` or `SUPABASE_PRODUCTION_DIRECT_URL`. Drizzle
+     migrations use `DIRECT_URL`; do not put this migration-only credential
+     into Vercel.
+3. Configure Auth in **Authentication → Providers → Google**. Enable Google
+   and add the OAuth client ID and client secret from Google Cloud.
+4. Configure **Authentication → URL Configuration**:
+   - Staging Site URL: `https://staging.cherryy.com`
+   - Production Site URL: `https://YOUR_PRODUCTION_DOMAIN`
+   - Add `http://localhost:3000/**`, `https://staging.cherryy.com/**`,
+     `https://YOUR_PRODUCTION_DOMAIN/**`, and the exact Vercel preview wildcard
+     for the project/team, for example
+     `https://*-YOUR_VERCEL_TEAM.vercel.app/**`.
+5. Apply the migration pipeline before accepting users. Migration `0003`
+   creates or updates the private `photos` bucket with an 8 MB limit and
+   `image/webp` allow-list. Verify in **Storage → Buckets** that `photos` is
+   private. Never switch it to public. If you create it manually before
+   migrations, use bucket ID/name `photos`, public access off, max file size
+   `8388608`, and allowed MIME type `image/webp`.
 
-Install Node.js 24, then open PowerShell and run:
+Use a staging account and staging project for all initial sign-in tests. Do not
+copy production profiles, images, refresh tokens, or chat messages into
+staging.
 
-```powershell
-git clone https://github.com/Xclusive002/cherryy.git
-Set-Location .\cherryy
-npm install --global pnpm@10
-pnpm install --frozen-lockfile
-pnpm typecheck
-pnpm lint
-pnpm test
-```
+## 2. Import and configure the Vercel project
 
-If you already cloned the repo, run `git pull --ff-only` inside it instead of
-cloning again. Use the `main` branch for staging.
+1. In Vercel, choose **Add New → Project** and import
+   `Xclusive002/cherryy`.
+2. Set **Framework Preset** to **Next.js**, **Root Directory** to `./` (the
+   repository root), **Node.js Version** to `24.x`, and build command to
+   `pnpm build`. Keep the default install command and output directory.
+3. In **Settings → Functions → Function Region**, select the region closest
+   to the Supabase projects. Update `regions` in `vercel.json` to the
+   corresponding Vercel region slug before merging; it currently says
+   `iad1`.
+4. Add `cherryy.com` (or the approved production hostname) and
+   `staging.cherryy.com` under **Settings → Domains**. Follow the displayed DNS
+   records and wait for HTTPS to become active. Set the staging domain to the
+   stable preview alias used by the staging workflow.
+5. In **Settings → Deployment Protection**, enable Vercel Authentication for
+   Preview deployments. Keep production publicly reachable. For manual smoke
+   tests against protected previews, create a Deployment Protection bypass
+   secret and pass it to the smoke script through
+   `VERCEL_PROTECTION_BYPASS`.
+6. Prevent a push to `main` from bypassing the migration workflow:
+   configure the Git production branch as a protected, non-updated branch
+   (for example `vercel-release-only`) or disable automatic production
+   deployments. The workflows below build an artifact, migrate, and only then
+   deploy it with the Vercel CLI. Keep normal PR previews enabled.
+7. Add Upstash Redis from **Storage → Marketplace → Upstash Redis**. Create a
+   separate database for staging and production, in the same region where
+   available. Connect each database to the corresponding Vercel environment
+   and verify it supplies `UPSTASH_REDIS_REST_URL` and
+   `UPSTASH_REDIS_REST_TOKEN`.
+8. Enable **Web Analytics** and **Speed Insights** in the project dashboard.
+   The Next.js root layout includes both Vercel SDK components, with dynamic
+   chat/admin identifiers and query strings removed from telemetry URLs. Update
+   the privacy notice to disclose this processing before enabling production
+   collection. Verify data appears after a real staging or production visit.
+9. In **Firewall → Rules**, create rate-limit rules grouped by client IP:
+   - Path starts with `/api/auth/`: 30 requests per minute.
+   - Path starts with `/api/geo/`: 60 requests per minute.
 
-### What Turnstile is
+   Use the dashboard's rate-limit/block action for each rule. These are edge
+   guardrails; retain the route-level Upstash limits as the application-level
+   control. Review thresholds against legitimate traffic before tightening.
 
-Turnstile is Cloudflare's bot-check widget service. It is part of your
-Cloudflare account, not a separate website or account you need to sign up for.
-The Cherry client displays the widget; the Worker checks its one-use token
-server-side before starting Google sign-in or completing onboarding. See
-Cloudflare's [Turnstile setup guide](https://developers.cloudflare.com/turnstile/get-started/)
-and [widget instructions](https://developers.cloudflare.com/turnstile/get-started/widget-management/dashboard/).
+10. In **Logs → Settings**, choose the shortest retention period your plan
+    supports that meets the incident-response requirement; 7 days is a
+    reasonable initial setting. Never log emails, tokens, exact coordinates,
+    or message bodies.
+11. After the first deployment, open **Settings → Cron Jobs** and confirm the
+    three routes from `vercel.json` appear. They are scheduled daily to work
+    on Hobby. Vercel Hobby supports at most one run per day; Pro supports
+    schedules down to every minute. On Pro, change `/api/cron/hourly` to
+    `0 * * * *` if hourly execution is needed. Feed queues also top up on
+    demand.
 
-For each environment, in the Cloudflare dashboard:
+### Environment variables
 
-1. Sign in at [dash.cloudflare.com](https://dash.cloudflare.com/) and select
-   **Turnstile** in the account navigation (or open
-   [Turnstile](https://dash.cloudflare.com/?to=/:account/turnstile)).
-2. Select **Add widget**. Name one `Cherry staging` and the other
-   `Cherry production`.
-3. Add only the hostname that widget is for, such as `staging.YOUR_DOMAIN` or
-   `YOUR_DOMAIN`. Do not include `https://`, paths, or wildcards.
-4. Choose **Managed** mode. Choose the region where your visitors will use the
-   service; Cloudflare says the region cannot be changed after widget creation.
-5. Create the widget and copy both values. The **site key** is the public
-   widget identifier. The **secret key** must remain private.
-6. Set the staging widget's site key and secret as
-   `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET` in the staging commands below.
-   Repeat with the production widget's pair and `--env production`. The site
-   key is stored as a Worker secret here for simple environment setup; it is
-   returned to the client by the Worker. Never put the secret key in client
-   code, GitHub source, or a committed file.
+In **Settings → Environment Variables**, set values separately for Development,
+Preview, and Production. Use staging services for Development and Preview;
+use production services only for Production. The names below correspond to
+`.env.example`.
 
-Each environment must use a widget that allows its deployed hostname. If you
-change the hostname later, update the widget's allowed hostnames and the
-matching Google redirect URI too.
+| Variable                         | Development / Preview                                                   | Production                                            |
+| -------------------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`       | Staging project URL                                                     | Production project URL                                |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY`  | Staging anon key                                                        | Production anon key                                   |
+| `SUPABASE_SERVICE_ROLE_KEY`      | Staging service-role key; server-only                                   | Production service-role key; server-only              |
+| `DATABASE_URL`                   | Staging transaction-pooler URL                                          | Production transaction-pooler URL                     |
+| `DIRECT_URL`                     | Local `.env.local` and GitHub Actions only                              | Local `.env.local` and GitHub Actions only            |
+| `UPSTASH_REDIS_REST_URL`         | Staging Redis REST URL                                                  | Production Redis REST URL                             |
+| `UPSTASH_REDIS_REST_TOKEN`       | Staging Redis token                                                     | Production Redis token                                |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Staging widget site key                                                 | Production widget site key                            |
+| `TURNSTILE_SECRET`               | Staging widget secret                                                   | Production widget secret                              |
+| `RESEND_API_KEY`                 | Staging/test key, or omit to disable email                              | Production key                                        |
+| `EMAIL_FROM`                     | Staging verified sender, or omit with email disabled                    | Production verified sender                            |
+| `CRON_SECRET`                    | Unique random value, at least 32 characters                             | Different unique random value, at least 32 characters |
+| `NEXT_PUBLIC_APP_URL`            | `http://localhost:3000` for Development; stable staging URL for Preview | Canonical production URL                              |
+| `ADMIN_EMAILS`                   | Staging administrator addresses                                         | Approved production administrator addresses           |
+| `BLOCKED_COUNTRIES`              | Empty or legally reviewed staging value                                 | Legally reviewed ISO country codes                    |
+| `BLOCKED_COUNTRY_NOTICES`        | Optional staging JSON map                                               | Optional reviewed production JSON map                 |
 
-## 1. Create Cloudflare resources
-
-Install project dependencies, log into the Cloudflare account that owns the
-domain, and verify which account Wrangler will use:
-
-```powershell
-pnpm install --frozen-lockfile
-pnpm exec wrangler login
-pnpm exec wrangler whoami
-```
-
-Then run the following from the repository root. They create separate
-resources for staging and production:
-
-```powershell
-pnpm exec wrangler d1 create cherry-db-staging
-pnpm exec wrangler d1 create cherry-db-production
-
-pnpm exec wrangler r2 bucket create cherry-media-staging
-pnpm exec wrangler r2 bucket create cherry-media-production
-
-pnpm exec wrangler kv namespace create cherry-cache-staging
-pnpm exec wrangler kv namespace create cherry-cache-production
-
-pnpm exec wrangler queues create cherry-jobs-staging
-pnpm exec wrangler queues create cherry-jobs-staging-dlq
-pnpm exec wrangler queues create cherry-jobs-production
-pnpm exec wrangler queues create cherry-jobs-production-dlq
-```
-
-Copy the IDs printed by the D1 and KV commands into
-[wrangler.jsonc](./wrangler.jsonc):
-
-| Resource                   | `wrangler.jsonc` field                                                                                |
-| -------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Staging D1 ID              | `env.staging.d1_databases[0].database_id`                                                             |
-| Production D1 ID           | `env.production.d1_databases[0].database_id`                                                          |
-| Staging KV namespace ID    | `env.staging.kv_namespaces[0].id`                                                                     |
-| Production KV namespace ID | `env.production.kv_namespaces[0].id`                                                                  |
-| Staging R2 bucket          | `env.staging.r2_buckets[0].bucket_name` must be `cherry-media-staging`                                |
-| Production R2 bucket       | `env.production.r2_buckets[0].bucket_name` must be `cherry-media-production`                          |
-| Staging queue and DLQ      | `env.staging.queues.producers[0].queue` and `env.staging.queues.consumers[0].dead_letter_queue`       |
-| Production queue and DLQ   | `env.production.queues.producers[0].queue` and `env.production.queues.consumers[0].dead_letter_queue` |
-
-Keep the staging and production D1, KV, R2, and queue values separate. The
-top-level bindings are for local development; production deploys use
-`--env production`. Do not deploy while any production or staging field still
-contains a `TODO-*` placeholder.
-
-`ChatRoom` is a Durable Object class. Wrangler creates/updates its namespace
-through the existing `migrations` declaration when each Worker environment is
-first deployed; there is no separate namespace-create command.
-
-## 2. Apply migrations and seed locations
-
-Apply the schema migrations to each remote D1 database before the first
-deployment:
-
-```powershell
-pnpm exec wrangler d1 migrations apply cherry-db-staging --remote --env staging
-pnpm exec wrangler d1 migrations apply cherry-db-production --remote --env production
-```
-
-The current [seed-locations.sql](./scripts/seed-locations.sql) is a small
-bootstrap sample containing only Los Angeles, California. It deliberately does
-not add demo users, and it is **not** a global location catalogue. For a test
-staging environment only, the sample can be applied with:
-
-```powershell
-pnpm exec wrangler d1 execute cherry-db-staging --remote --env staging --file scripts/seed-locations.sql
-```
-
-For the full country/state/city catalogue, the repository includes
-[seed-locations.ts](./scripts/seed-locations.ts). It downloads the
-countries-states-cities dataset, transforms it, and submits batched SQL to the
-selected D1 database. The source data is covered by the Open Database License;
-review its current terms, attribution, completeness, and suitability for your
-launch before importing it. The importer downloads the upstream `master`
-version, so review the script's source URL and pin an approved dataset revision
-before relying on reproducible production data. Use staging first:
-
-```powershell
-pnpm run seed:locations -- --remote --env=staging
-```
-
-Only after you have verified staging and approved the data source, seed
-production:
-
-```powershell
-pnpm run seed:locations -- --remote --env=production
-```
-
-These commands have real effects: they download location data and write it into
-the selected **remote** database. Do not run them until you have checked the
-selected environment and reviewed the source dataset. The importer refuses a
-remote run without an explicit environment or database. The old
-[seed.sql](./scripts/seed.sql) inserts synthetic user accounts; never run it
-against staging with real users or production.
-
-## 3. Configure runtime secrets
-
-First deploy the Worker so it exists, then run these commands from the project
-folder. If `wrangler secret put` says the Worker does not exist, finish the
-first staging deploy in section 4 and retry. Repeat for production after its
-first tag deployment. Wrangler asks for each value interactively; paste the
-value when prompted. These commands do not show the secret in the command line.
-
-Create a different strong `SESSION_SECRET` for each environment. Generate a
-32-byte value locally and paste it into Wrangler's secure prompt; do not put
-the generated value in source control or a shell command history:
+`DIRECT_URL` is intentionally not required by the Vercel runtime; it is only
+for Drizzle migrations. Keep it in local `.env.local` and the protected GitHub
+environments, not in Vercel. Generate independent cron secrets with:
 
 ```powershell
 node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
 ```
 
-Set these for staging after its first deploy. Set production values after the
-first production tag deploy has created that Worker. Use the corresponding
-environment's credentials and canonical URL; Wrangler prompts for each value:
+For local development, pull the Development variables after linking the
+project:
 
 ```powershell
-# Staging
-pnpm exec wrangler secret put GOOGLE_CLIENT_ID --env staging
-pnpm exec wrangler secret put GOOGLE_CLIENT_SECRET --env staging
-pnpm exec wrangler secret put SESSION_SECRET --env staging
-pnpm exec wrangler secret put TURNSTILE_SECRET --env staging
-pnpm exec wrangler secret put TURNSTILE_SITE_KEY --env staging
-pnpm exec wrangler secret put RESEND_API_KEY --env staging
-pnpm exec wrangler secret put ADMIN_EMAILS --env staging
-pnpm exec wrangler secret put APP_URL --env staging
-pnpm exec wrangler secret put EMAIL_FROM --env staging
-
-# Production
-pnpm exec wrangler secret put GOOGLE_CLIENT_ID --env production
-pnpm exec wrangler secret put GOOGLE_CLIENT_SECRET --env production
-pnpm exec wrangler secret put SESSION_SECRET --env production
-pnpm exec wrangler secret put TURNSTILE_SECRET --env production
-pnpm exec wrangler secret put TURNSTILE_SITE_KEY --env production
-pnpm exec wrangler secret put RESEND_API_KEY --env production
-pnpm exec wrangler secret put ADMIN_EMAILS --env production
-pnpm exec wrangler secret put APP_URL --env production
-pnpm exec wrangler secret put EMAIL_FROM --env production
+pnpm dlx vercel@latest link
+pnpm dlx vercel@latest env pull .env.local --environment=development
 ```
 
-Use the full canonical origins, with no trailing slash, for `APP_URL`, for
-example `https://staging.YOUR_DOMAIN` and `https://YOUR_DOMAIN`. `EMAIL_FROM`
-must be a sender verified by Resend. `ADMIN_EMAILS` is a comma-separated
-allowlist. `TURNSTILE_SITE_KEY` is a public widget key, not a credential, but
-the Worker reads it from its environment and returns it to the client.
+Review the pulled file locally, never commit it, and confirm it targets
+staging.
 
-Set other reviewed product configuration (such as `BLOCKED_COUNTRIES` and
-`BLOCKED_COUNTRY_NOTICES`) separately for each environment. The blocked-country
-list and notices require legal review.
+## 3. Configure migration-gated CI deployments
 
-## 4. Deploy staging once, then connect its domain
+The workflows in `.github/workflows/staging-deploy.yml` and
+`.github/workflows/production-release.yml` use Drizzle's direct connection.
+They build first, run `pnpm exec drizzle-kit migrate`, then deploy the
+prebuilt artifact. No migration runs in `next build` or a Vercel build step.
 
-The workflow deploys staging on pushes to `main`. It needs the repository's
-Cloudflare GitHub secrets first (see section 7), and `wrangler.jsonc` must
-already contain real staging resource IDs. Since the repository was already
-pushed, open GitHub → **Actions** → **Deploy Cherry** and rerun the latest
-`main` run after setup. If this is a new commit, pushing it to `main` also
-starts the staging workflow.
+In GitHub, create **Settings → Environments → `staging`** and
+**`production`**. Add these environment secrets:
 
-The first successful deployment creates the `cherry-staging` Worker. It may
-initially be available at its `workers.dev` address. To attach the real
-hostname:
+| GitHub environment | Required secrets                                                                                             |
+| ------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `staging`          | `SUPABASE_STAGING_DIRECT_URL`, `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, `VERCEL_STAGING_DOMAIN` |
+| `production`       | `SUPABASE_PRODUCTION_DIRECT_URL`, `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`                       |
 
-1. Make sure the domain is active in Cloudflare DNS. If the domain is
-   registered elsewhere, change its nameservers at the registrar to the
-   Cloudflare nameservers shown for the zone and wait for activation.
-2. In Cloudflare, open **Workers & Pages**, select `cherry-staging`, then
-   **Settings → Domains & Routes → Add → Custom Domain**.
-3. Enter `staging.YOUR_DOMAIN` and select **Add Custom Domain**. Cloudflare
-   creates the DNS record and certificate. Current instructions are in
-   [Cloudflare Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/).
-4. Repeat for production only after the production Worker has been deployed.
-   Enter `YOUR_DOMAIN` on `cherry-production` (or use your chosen production
-   hostname).
-5. Do not manually create a competing DNS record for the same hostname. A
-   Worker Custom Domain sends all paths on that hostname to the Worker.
+Set required reviewers and any desired wait timer on the `production`
+environment. In **Settings → Branches**, protect `main`, require the pull
+request checks from `pr.yml`, and disallow direct pushes. A merge to `main`
+then triggers the staging migration and deployment. Run the staging smoke test
+before publishing a release.
 
-You can deploy initially without a custom domain to create the Worker. Add
-runtime secrets after that first deploy if Wrangler says the script does not
-exist yet. Until the secrets and hostname are configured, authentication is
-expected not to work.
+To publish a production release from a tested commit on `main`, use PowerShell:
 
-## 5. Configure Google sign-in
+```powershell
+git switch main
+git pull --ff-only
+$tag = "v1.0.0" # replace with the next release version
+git tag -a $tag -m "Cherryy $tag"
+git push origin $tag
+gh release create $tag --generate-notes
+```
 
-Do this for staging before testing sign-in, and for production before inviting
-users:
+The published GitHub Release triggers the production workflow. The workflow
+checks that the tag commit is on `main`, builds with Production variables,
+migrates the production database, and then runs
+`vercel deploy --prebuilt --prod`. Approve the protected GitHub `production`
+environment only after staging validation and release review.
 
-1. Open [Google Cloud Console](https://console.cloud.google.com/) and create
-   or choose a Google Cloud project.
-2. Open **Google Auth Platform → Branding**. Add the public app name, support
-   email, and developer contact email.
-3. Open **Audience**. Select **External** for a public app. During setup, add
-   your testers as test users. Publish the consent screen before public launch.
-4. Open **Data Access** and request only `openid`, `email`, and `profile`.
-5. Open **Clients → Create client → Web application**. Add the exact
-   authorized redirect URI(s):
+Do not run `pnpm db:migrate` locally against shared databases. To intentionally
+test a migration against staging outside the workflow, first verify the
+destination, then use an approved staging direct URL:
+
+```powershell
+$env:DIRECT_URL = "<staging direct connection string>"
+pnpm exec drizzle-kit migrate
+Remove-Item Env:DIRECT_URL
+```
+
+Never use the production URL in a local shell. Migration SQL is in `drizzle/`;
+review it and test rollback/forward-fix plans in staging before release.
+
+## 4. Configure Google Cloud OAuth
+
+1. In Google Cloud Console, select the OAuth project and configure the consent
+   screen as **External** or the approved organization audience. Add the
+   application name, support email, verified domain, homepage, privacy policy,
+   and terms of service. Request only the basic `openid`, `email`, and `profile`
+   scopes.
+2. While the consent screen is in Testing, add staging test accounts. Before
+   production sign-in, publish the consent screen and complete Google's
+   verification steps if required for the chosen audience.
+3. Create or edit a Web OAuth client. Add the following as **Authorized
+   redirect URIs** (not the app's `/auth/callback` path):
 
    ```text
-   https://staging.YOUR_DOMAIN/api/auth/google/callback
-   https://YOUR_DOMAIN/api/auth/google/callback
+   https://STAGING_PROJECT_REF.supabase.co/auth/v1/callback
+   https://PRODUCTION_PROJECT_REF.supabase.co/auth/v1/callback
    ```
 
-   The production URI must use exactly the hostname stored in production
-   `APP_URL`; no wildcard, trailing slash, or HTTP production URI. You can add
-   both redirect URIs to one Web client, or keep distinct staging and
-   production clients.
+4. In both Supabase projects, enable Google under **Authentication →
+   Providers**, and enter the same approved client ID and client secret.
+5. Recheck each Supabase project's Site URL and redirect allow-list from step 1.
+   The app callback is `/auth/callback`; Supabase must permit each exact
+   staging, production, localhost, and selected Vercel preview return URL.
 
-6. Copy the Web client ID and secret. When running `wrangler secret put`, use
-   the corresponding staging or production values.
-7. After saving `APP_URL`, test sign-in from that exact hostname. Google rejects
-   callback URLs that do not exactly match the registered URI.
+## 5. Turnstile, firewall, analytics, logs, and cron checks
 
-## 6. Cloudflare edge and storage settings
+Create separate Cloudflare Turnstile widgets for staging and production. Add
+only the matching hostnames to each widget. Put the site key in
+`NEXT_PUBLIC_TURNSTILE_SITE_KEY` and the secret in `TURNSTILE_SECRET` for that
+environment. Do not use test keys in Production.
 
-Apply these settings to both hostnames, reviewing staging behavior before
-production:
+Before opening production traffic, verify:
 
-1. **WAF managed rules:** in the Cloudflare dashboard select the zone, then
-   **Security → WAF → Managed rules**. Enable Cloudflare Managed Rules and the
-   OWASP Core Ruleset if included in your plan. Start by observing on staging,
-   review false positives, then block confirmed malicious traffic. Do not
-   disable the full ruleset to work around one false positive.
-2. **Auth rate limiting:** open **Security → WAF → Rate limiting rules** and
-   create a rule for each host where the URI path starts with `/api/auth/`.
-   Key it by source IP. A conservative starting point is 20 requests per
-   minute with a one-minute mitigation period. Test Google callback retries
-   and shared-network users in staging before production enforcement. The
-   Worker also has its own auth rate limit.
-3. **Bot Fight Mode:** open **Security → Bots** (the exact menu label can vary
-   by plan) and enable Bot Fight Mode for the zone. Verify Turnstile, Google
-   callbacks, API calls, and chat WebSockets from staging before production.
-4. **Turnstile:** create one widget per deployed hostname using the dashboard
-   steps above, allow only the matching hostname, and use that widget's two
-   keys only in its matching Worker environment. Never reuse test keys in
-   production.
-5. **Cloudflare Web Analytics:** open **Analytics & Logs → Web Analytics**, add
-   each hostname as a site, and copy its beacon snippet. This final step needs
-   a code change: add the chosen site's snippet to `index.html`, then commit,
-   push, and deploy. Do not put profile, location, or other personal data in
-   analytics events. If you do not want to make that code change yet, skip
-   Web Analytics; it is not automatically installed by this repository.
-6. **Cloudflare Access:** create an Access self-hosted application for
-   `YOUR_DOMAIN/admin*` (and staging equivalent), allowing only staff
-   identities. Keep the Worker’s per-request admin checks enabled; Access is
-   an additional perimeter, not authorization replacement. If protecting
-   `/api/admin/*` with Access too, test the browser/API session flow together.
-7. **Always HTTPS:** enable **Always Use HTTPS** and **Automatic HTTPS
-   Rewrites** for the zone. Confirm the canonical host redirects to HTTPS.
-8. **Private R2:** in **R2 → your bucket → Settings**, keep public `r2.dev`
-   access disabled; do not attach a public custom domain to either media
-   bucket. Photos are served through authenticated Worker routes, which check
-   the viewer's session and profile visibility and return private/no-store
-   responses. Do not create public object URLs or shared cache keys. If a
-   future feature needs unauthenticated delivery, review a short-lived,
-   narrowly scoped signed-URL design before enabling it.
+- The Vercel Firewall rules match `/api/auth/*` and `/api/geo/*`; Upstash is
+  connected independently in both environments.
+- Web Analytics and Speed Insights are enabled in Vercel and their SDK
+  components are present in the root layout.
+- Log retention is set, and application logs contain no PII.
+- All three cron routes appear in the Vercel dashboard. `CRON_SECRET` is set
+  separately in each Vercel environment.
+- Production OAuth works with a verified test account and a verified 18+
+  onboarding flow.
+- Supabase Storage reports the `photos` bucket as private and signed URLs
+  expire as expected.
+- Country restrictions and their notices have completed legal review.
 
-## 7. GitHub Actions deployment
+## 6. Smoke tests
 
-The [deploy workflow](./.github/workflows/deploy.yml) runs checks and builds
-before deploying. It applies remote D1 migrations before each Worker deploy:
+After deploying to staging, obtain a one-hour signed URL for an approved test
+photo while signed in. Do not paste it into tickets or CI logs. If Preview
+Deployment Protection is enabled, set its automation bypass token in
+`VERCEL_PROTECTION_BYPASS` for the duration of the test.
 
-- Pushes to `main` deploy to staging.
-- A pushed `v*` tag deploys that tagged commit to production.
-
-Before the workflow can deploy:
-
-1. In Cloudflare, open **Manage Account → Account API tokens → Create Token**.
-   Create a custom token with only the permissions required to deploy Workers
-   and access the app's D1, KV, R2, and Queues resources. Cloudflare may require
-   account read access for Wrangler. Copy the token once; do not put it in the
-   repository.
-2. Find your Cloudflare Account ID in the account's **Workers & Pages** overview
-   or account details.
-3. In GitHub, open the repository → **Settings → Environments**. Create an
-   environment named `staging` and another named `production`.
-4. In each environment, add these as **Environment secrets**:
-   `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. They must be added to
-   both because each deploy job uses its matching environment.
-5. On the `production` Environment, add required reviewers so a release tag
-   waits for your approval.
-6. On your computer, edit `wrangler.jsonc` to replace the staging and
-   production D1/KV TODO IDs. Save the file, then commit and push the config:
-
-   ```powershell
-   git checkout main
-   git pull --ff-only
-   git add wrangler.jsonc
-   git commit -m "Configure Cloudflare resource IDs"
-   git push origin main
-   ```
-
-7. Open the repository's **Actions** tab, select **Deploy Cherry**, and watch
-   the newest run. If it failed before you added the environment secrets or
-   resource IDs, open that run and select **Re-run jobs** after correcting the
-   setup. A green run means the staging Worker was deployed, not that sign-in
-   or the custom domain is configured; continue with sections 3–6.
-
-The Workflow deploys code; the `GOOGLE_*`, `TURNSTILE_*`, `SESSION_SECRET`,
-`APP_URL`, `ADMIN_EMAILS`, and email-provider secrets are **Worker runtime
-secrets**, set separately using `wrangler secret put` in section 3. Do not
-confuse those with the two GitHub Actions deployment secrets.
-
-For Resend email delivery, create a Resend account, verify a sender domain,
-create an API key, and use its value for `RESEND_API_KEY`; use a verified sender
-address for `EMAIL_FROM`. Without these, match/message email notices and emailed
-data-export links will not work.
-
-Once staging has passed its smoke test and production OAuth/widget settings
-are prepared, promote the tested commit as follows. The first production
-deployment creates the Worker; immediately afterward, return to section 3 to
-set its runtime secrets and section 4 to attach the production domain.
+Run the smoke script from PowerShell. It checks `/api/health`, verifies that
+Supabase starts the Google OAuth redirect, fetches the supplied signed photo,
+and confirms the cron endpoint rejects a request without a bearer secret:
 
 ```powershell
-git checkout main
-git pull --ff-only
-git tag v1.0.0
-git push origin v1.0.0
+$base = "https://staging.cherryy.com"
+$supabase = "https://STAGING_PROJECT_REF.supabase.co"
+$anonKey = Read-Host "Staging Supabase anon key"
+$photoUrl = Read-Host "One-hour signed URL for an approved staging photo"
+.\scripts\smoke-test.ps1 `
+  -BaseUrl $base `
+  -SupabaseUrl $supabase `
+  -SupabaseAnonKey $anonKey `
+  -PhotoSignedUrl $photoUrl
+Remove-Variable anonKey, photoUrl
 ```
 
-The tag should point to a commit that has already passed staging smoke tests.
-The deployment workflow does not seed location data on every release.
+Expected output is four `PASS` lines. Repeat against the production domain only
+after release approval, using a production test account and photo.
 
-## 8. Smoke test
-
-After deployment, obtain a fresh Turnstile token from the deployed login page.
-Run the smoke test with Node 24 and that one-use token:
+Validate the workflow YAML locally without running deployments or migrations:
 
 ```powershell
-$env:TURNSTILE_TOKEN = "PASTE_FRESH_TURNSTILE_TOKEN"
-node scripts/smoke-test.mjs https://YOUR_DOMAIN
-Remove-Item Env:TURNSTILE_TOKEN
+python -m pip install yamllint
+python -m yamllint -d relaxed .github/workflows/staging-deploy.yml .github/workflows/production-release.yml
 ```
 
-The script checks `/api/health`, submits the real Turnstile-gated
-`POST /api/auth/google` start request, verifies the returned Google OAuth
-authorization URL and PKCE parameters, and checks that signed-state and
-code-verifier cookies are `HttpOnly`, `Secure`, and `SameSite=Lax`. It does not
-complete Google sign-in or access account data.
+## 7. Rollback
 
-Run it first against `https://staging.YOUR_DOMAIN`, then production. Also
-manually complete a staging Google sign-in, onboarding, photo moderation,
-match, and chat flow before public launch.
+### Application rollback
 
-## 9. Rollback and recovery
+In **Vercel → Deployments**, select the last known-good Production deployment
+and choose **Promote to Production** or **Instant Rollback**. Confirm the
+production domain points to the restored deployment, then run the health and
+login smoke tests. Vercel rollback changes application code, not database
+state.
 
-1. Pause the next deployment and record the failing release tag and Worker
-   version in Cloudflare **Workers & Pages → Deployments**.
-2. Roll back the Worker version from that Deployments screen, or use Wrangler
-   after identifying the last known-good version:
+### Migration rollback
 
-   ```powershell
-   pnpm exec wrangler deployments list --env production
-   pnpm exec wrangler rollback VERSION_ID --env production
-   ```
+Drizzle does not automatically reverse an applied migration. Before each
+production release, take or verify a Supabase backup/PITR recovery point and
+review the migration SQL. Prefer additive, backward-compatible migrations so
+the previous application deployment continues to work.
 
-   Use `--env staging` for a staging rollback. Re-run the smoke test.
+If a migration fails before completing, inspect its exact error and the
+`drizzle.__drizzle_migrations` history before retrying. Do not manually edit
+migration history or run a guessed down-migration. If an applied migration
+causes a problem:
 
-3. Worker rollback does not roll back D1 migrations, queue contents, or
-   Durable Object storage. Keep schema changes backward-compatible with both
-   the old and new Worker versions. Prefer a forward fix for a migration
-   problem; restore D1 from Cloudflare D1 Time Travel only after reviewing the
-   data-loss window and coordinating a write pause.
-4. Do not delete or recreate a queue, D1 database, R2 bucket, KV namespace, or
-   Durable Object migration to roll back an application release. Preserve
-   failed queue messages in the configured DLQ and inspect/replay only after
-   correcting the consumer.
+1. Stop further production releases and pause affected writes if data integrity
+   is at risk.
+2. Roll back the Vercel deployment if the previous code remains compatible.
+3. For a schema defect, prepare and test a corrective forward migration in
+   staging. For data corruption, involve the database owner and use the
+   approved Supabase PITR/restore plan; restoring can discard writes made after
+   the recovery point.
+4. Re-run health, auth, photo, chat, and cron checks before resuming releases.
+
+Never drop production data or reverse a migration without an approved backup,
+impact assessment, and recovery plan.

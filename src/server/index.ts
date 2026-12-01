@@ -1,20 +1,17 @@
 import { Hono } from 'hono'
 import { healthResponseSchema, type HealthResponse } from '../shared/health'
-import { authRoutes, meRoutes } from './auth'
 import { geoRoutes } from './geo'
 import type { Env } from './env'
 import { csrfMiddleware, sessionMiddleware, type AuthUser } from './session'
 import { travelRoutes } from './travel'
 import { onboardingRoutes } from './onboarding'
-import { matchingRoutes, rebuildMatchingQueues, rebuildUserFeed } from './matching'
+import { matchingRoutes } from './matching'
 import { chatRoutes } from './chat'
-import { ChatRoom } from './chat-room'
-import { handleChatEmailJob } from './email-notifications'
-import { z } from 'zod'
 import { trustSafetyRoutes } from './trust-safety'
 import { rateLimit } from './rate-limit'
 import { settingsRoutes } from './settings'
-import { expireAccountExports, processAccountJob } from './account-jobs'
+import { expireAccountExports } from './account-jobs'
+import { processQueueBatch } from './queue-processor'
 
 export const app = new Hono<{ Bindings: Env; Variables: { user: AuthUser | null } }>()
 
@@ -81,13 +78,23 @@ app.use(
 )
 app.route('/api/geo', geoRoutes)
 app.route('/api/me', travelRoutes)
-app.route('/api/auth', authRoutes)
-app.route('/api/me', meRoutes)
 app.route('/api/onboarding', onboardingRoutes)
 app.route('/api', chatRoutes)
 app.route('/api', matchingRoutes)
 app.route('/api', trustSafetyRoutes)
 app.route('/api/settings', settingsRoutes)
+
+app.get('/api/cron/jobs', async (context) => {
+  const secret = context.env.CRON_SECRET
+  if (!secret) return context.json({ error: 'The scheduled job endpoint is not configured.' }, 503)
+  if (context.req.header('Authorization') !== `Bearer ${secret}`) {
+    return context.json({ error: 'This scheduled job request is not authorized.' }, 401)
+  }
+
+  const queue = await processQueueBatch(context.env)
+  await expireAccountExports(context.env)
+  return context.json(queue)
+})
 
 app.get('/api/health', (context) => {
   const response: HealthResponse = {
@@ -97,35 +104,3 @@ app.get('/api/health', (context) => {
   healthResponseSchema.parse(response)
   return context.json(response)
 })
-
-export { ChatRoom }
-
-export default {
-  fetch: app.fetch,
-  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext) {
-    ctx.waitUntil(rebuildMatchingQueues(env, Math.floor(Date.now() / 1000)))
-    ctx.waitUntil(expireAccountExports(env))
-  },
-  async queue(batch: MessageBatch, env: Env): Promise<void> {
-    for (const message of batch.messages) {
-      const body = z
-        .object({
-          type: z.enum(['rebuild-feed', 'account-export', 'account-delete']),
-          userId: z.string().min(1).optional(),
-          jobId: z.string().min(1).optional(),
-        })
-        .safeParse(message.body)
-      if (!body.success) {
-        await handleChatEmailJob(env, message.body)
-        message.ack()
-        continue
-      }
-      if (body.data.type === 'rebuild-feed' && body.data.userId) {
-        await rebuildUserFeed(env, body.data.userId)
-      } else {
-        await processAccountJob(env, message.body)
-      }
-      message.ack()
-    }
-  },
-}

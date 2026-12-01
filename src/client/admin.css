@@ -120,7 +120,7 @@
 }
 
 .admin-report.is-priority {
-  border-left-color: var(--spark);
+  border-left-color: var(--orchid);
 }
 
 .admin-report-reason {
@@ -193,6 +193,59 @@
 .admin-tabs button:focus-visible {
   outline: 3px solid var(--paper);
   outline-offset: 3px;
+}
+
+.admin-button {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  padding: 0.65rem 1rem;
+  border: 1px solid var(--ultramarine);
+  border-radius: 999px;
+  color: var(--paper);
+  background: var(--ultramarine);
+  font: 600 1rem/1.2 var(--typeface-body);
+  cursor: pointer;
+}
+
+.admin-button:hover:not(:disabled) {
+  border-color: var(--orchid);
+  background: var(--orchid);
+}
+
+.admin-button.is-quiet {
+  border-color: var(--mist);
+  color: var(--paper);
+  background: transparent;
+}
+
+.admin-button.is-danger {
+  border-color: var(--spark);
+  background: var(--spark);
+}
+
+.admin-button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.admin-button:focus-visible {
+  outline: 3px solid var(--paper);
+  outline-offset: 3px;
+}
+
+.admin-notice,
+.admin-error {
+  margin: var(--space-4) 0 0;
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--orchid);
+  color: var(--paper);
+  background: var(--ink-raised);
+}
+
+.admin-error {
+  border-left-color: var(--orchid);
 }
 
 .discovery-report-form {

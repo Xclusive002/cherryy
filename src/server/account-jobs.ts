@@ -10,7 +10,7 @@ interface AccountJob {
   userId: string
 }
 
-interface R2ListResult {
+interface StorageListResult {
   objects: Array<{ key: string }>
   truncated: boolean
   cursor?: string
@@ -19,13 +19,13 @@ interface R2ListResult {
 async function deleteObjectsWithPrefix(env: Env, prefix: string): Promise<void> {
   let cursor: string | undefined
   do {
-    const page = (await env.MEDIA.list({
+    const page = (await env.STORAGE.list({
       prefix,
       cursor,
       limit: 1000,
-    })) as R2ListResult
+    })) as StorageListResult
     if (page.objects.length) {
-      await env.MEDIA.delete(page.objects.map((object) => object.key))
+      await env.STORAGE.delete(page.objects.map((object) => object.key))
     }
     if (page.truncated && !page.cursor) {
       throw new Error(`Storage listing for ${prefix} did not return a continuation cursor.`)
@@ -182,12 +182,12 @@ async function createExport(env: Env, job: AccountJob) {
     { name: 'cherry-export.json', data: new TextEncoder().encode(JSON.stringify(data, null, 2)) },
   ]
   const photos = await env.DB.prepare(
-    'SELECT id, r2_key AS r2Key FROM photos WHERE user_id = ? ORDER BY position',
+    'SELECT id, storage_key AS storageKey FROM photos WHERE user_id = ? ORDER BY position',
   )
     .bind(job.userId)
-    .all<{ id: string; r2Key: string }>()
+    .all<{ id: string; storageKey: string }>()
   for (const photo of photos.results) {
-    const object = await env.MEDIA.get(photo.r2Key)
+    const object = await env.STORAGE.get(photo.storageKey)
     if (!object) throw new Error(`Photo ${photo.id} could not be included in the export.`)
     entries.push({
       name: `photos/${photo.id}.webp`,
@@ -199,7 +199,7 @@ async function createExport(env: Env, job: AccountJob) {
   const expiresAt = Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60
   const exportId = createUlid()
   const objectKey = `exports/${job.userId}/${exportId}.zip`
-  await env.MEDIA.put(objectKey, createZip(entries), {
+  await env.STORAGE.put(objectKey, createZip(entries), {
     httpMetadata: { contentType: 'application/zip', cacheControl: 'private, no-store' },
   })
 
@@ -209,7 +209,7 @@ async function createExport(env: Env, job: AccountJob) {
     .bind(job.userId)
     .first<{ email: string }>()
   if (!user) {
-    await env.MEDIA.delete(objectKey)
+    await env.STORAGE.delete(objectKey)
     throw new Error('The account no longer exists.')
   }
   await env.DB.prepare(
@@ -227,7 +227,7 @@ async function createExport(env: Env, job: AccountJob) {
     .run()
   if (!env.RESEND_API_KEY || !env.EMAIL_FROM) {
     await env.DB.prepare('DELETE FROM account_exports WHERE id = ?').bind(exportId).run()
-    await env.MEDIA.delete(objectKey)
+    await env.STORAGE.delete(objectKey)
     throw new Error('Data export email delivery is not configured.')
   }
   const downloadUrl = new URL(
@@ -237,12 +237,12 @@ async function createExport(env: Env, job: AccountJob) {
   try {
     await new ResendEmailProvider(env.RESEND_API_KEY, env.EMAIL_FROM).send({
       to: user.email,
-      subject: 'Your Cherry data export is ready',
+      subject: 'Your Cherryy data export is ready',
       text: `Your data export is ready. Download it from this private link within seven days:\n${downloadUrl}\n\nIf you did not request this export, you can ignore this message.`,
     })
   } catch (error) {
     await env.DB.prepare('DELETE FROM account_exports WHERE id = ?').bind(exportId).run()
-    await env.MEDIA.delete(objectKey)
+    await env.STORAGE.delete(objectKey)
     throw error
   }
 }
@@ -253,8 +253,8 @@ export async function deleteUserAccount(env: Env, userId: string): Promise<void>
     .all<{ id: string }>()
 
   for (const match of matches.results) {
-    const stub = env.CHAT_ROOM.get(env.CHAT_ROOM.idFromName(match.id))
-    const response = await stub.fetch('https://chat.internal/_internal/purge', {
+    const room = env.REALTIME.forMatch(match.id)
+    const response = await room.fetch('https://chat.internal/_internal/purge', {
       method: 'POST',
     })
     if (!response.ok) throw new Error('Chat history could not be removed from its room.')
@@ -300,7 +300,7 @@ export async function expireAccountExports(env: Env, now = Math.floor(Date.now()
     .bind(now)
     .all<{ id: string; objectKey: string }>()
   for (const record of expired.results) {
-    await env.MEDIA.delete(record.objectKey)
+    await env.STORAGE.delete(record.objectKey)
     await env.DB.prepare('DELETE FROM account_exports WHERE id = ?').bind(record.id).run()
   }
 }

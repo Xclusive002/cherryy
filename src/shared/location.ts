@@ -37,3 +37,30 @@ export const citySchema = z.object({
 export type CountryChoice = z.infer<typeof countrySchema>
 export type StateChoice = z.infer<typeof stateSchema>
 export type CityChoice = z.infer<typeof citySchema>
+
+export const SUPPORTED_AFRICAN_COUNTRY_CODES = [
+  'DZ',
+  'AO',
+  'BJ',
+  'BW',
+  'CM',
+  'CD',
+  'EG',
+  'ET',
+  'GH',
+  'CI',
+  'KE',
+  'MG',
+  'MA',
+  'MZ',
+  'NA',
+  'NG',
+  'RW',
+  'SN',
+  'ZA',
+  'TZ',
+  'TN',
+  'UG',
+  'ZM',
+  'ZW',
+] as const

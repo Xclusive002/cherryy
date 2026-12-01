@@ -12,6 +12,7 @@ import { matchingConfig } from './matching/config'
 import { createUlid } from './auth-helpers'
 import {
   ageOnDate,
+  serializePhotos,
   serializeProfile,
   type ProfileRecord,
   type ProfilePhotoRecord,
@@ -82,7 +83,7 @@ export async function rebuildUserFeed(env: Env, userId: string): Promise<void> {
   await rebuildQueue(env, userId)
 }
 
-async function serializedCandidate(env: Env, candidateId: string) {
+async function serializedCandidate(env: Env, candidateId: string, viewerId: string) {
   const row = await env.DB.prepare(
     `
     SELECT p.user_id AS userId, p.display_name AS displayName, p.dob, p.gender, p.bio,
@@ -101,13 +102,14 @@ async function serializedCandidate(env: Env, candidateId: string) {
   if (!row) return null
   const photos = await env.DB.prepare(
     `
-    SELECT id, position, width, height, moderation_status AS moderationStatus, created_at AS createdAt
+    SELECT id, storage_key AS storageKey, position, width, height,
+           moderation_status AS moderationStatus, created_at AS createdAt
     FROM photos WHERE user_id = ? AND moderation_status = 'approved' ORDER BY position ASC
   `,
   )
     .bind(candidateId)
     .all<ProfilePhotoRecord>()
-  return serializeProfile(row, photos.results)
+  return serializeProfile(row, photos.results, new Date(), viewerId)
 }
 
 matchingRoutes.get('/feed', async (context) => {
@@ -144,7 +146,7 @@ matchingRoutes.get('/feed', async (context) => {
 
   const output = []
   for (const entry of queue.results) {
-    const profile = await serializedCandidate(context.env, entry.candidateId)
+    const profile = await serializedCandidate(context.env, entry.candidateId, user.id)
     if (!profile) continue
     const candidate = await loadMatchUser(context.env, entry.candidateId, now)
     if (!candidate) continue
@@ -200,9 +202,7 @@ matchingRoutes.get('/feed', async (context) => {
       .run()
   }
   if ((count?.count ?? 0) < matchingConfig.rebuildThreshold) {
-    context.executionCtx.waitUntil(
-      context.env.CHERRY_JOBS.send({ type: 'rebuild-feed', userId: user.id }),
-    )
+    await context.env.CHERRY_JOBS.send({ type: 'rebuild-feed', userId: user.id })
   }
   return context.json({ candidates: output })
 })
@@ -221,7 +221,10 @@ matchingRoutes.get('/matches', async (context) => {
   const rows = await context.env.DB.prepare(
     `SELECT m.id, m.created_at AS createdAt,
             p.user_id AS userId, p.display_name AS displayName, p.dob,
-            photo.id AS photoId,             msg.body AS lastMessage, msg.created_at AS lastMessageAt,
+            photo.id AS photoId, photo.storage_key AS photoStorageKey,
+            photo.position AS photoPosition, photo.width AS photoWidth, photo.height AS photoHeight,
+            photo.moderation_status AS photoModerationStatus, photo.created_at AS photoCreatedAt,
+            msg.body AS lastMessage, msg.created_at AS lastMessageAt,
             CASE WHEN EXISTS (
               SELECT 1 FROM messages unread
               WHERE unread.match_id = m.id AND unread.sender_id != ? AND unread.read_at IS NULL
@@ -264,26 +267,56 @@ matchingRoutes.get('/matches', async (context) => {
       displayName: string
       dob: string
       photoId: string | null
+      photoStorageKey: string | null
+      photoPosition: number | null
+      photoWidth: number | null
+      photoHeight: number | null
+      photoModerationStatus: ProfilePhotoRecord['moderationStatus'] | null
+      photoCreatedAt: number | null
       lastMessage: string | null
       lastMessageAt: number | null
       unread: number
     }>()
 
-  const matches = rows.results.map((row) => {
-    return {
-      id: row.id,
-      createdAt: row.createdAt,
-      isNew: row.createdAt > Math.floor(Date.now() / 1000) - 60,
-      displayName: row.displayName,
-      age: ageOnDate(row.dob),
-      photoUrl: row.photoId
-        ? `/api/onboarding/photos/${encodeURIComponent(row.photoId)}?size=thumbnail`
-        : null,
-      lastMessage: row.lastMessage,
-      lastMessageAt: row.lastMessageAt,
-      unread: row.unread === 1,
-    }
-  })
+  const matches = await Promise.all(
+    rows.results.map(async (row) => {
+      const [photo] =
+        row.photoId &&
+        row.photoStorageKey &&
+        row.photoPosition !== null &&
+        row.photoWidth !== null &&
+        row.photoHeight !== null &&
+        row.photoModerationStatus &&
+        row.photoCreatedAt !== null
+          ? await serializePhotos(
+              [
+                {
+                  id: row.photoId,
+                  storageKey: row.photoStorageKey,
+                  position: row.photoPosition,
+                  width: row.photoWidth,
+                  height: row.photoHeight,
+                  moderationStatus: row.photoModerationStatus,
+                  createdAt: row.photoCreatedAt,
+                },
+              ],
+              row.userId,
+              user.id,
+            )
+          : []
+      return {
+        id: row.id,
+        createdAt: row.createdAt,
+        isNew: row.createdAt > Math.floor(Date.now() / 1000) - 60,
+        displayName: row.displayName,
+        age: ageOnDate(row.dob),
+        photoUrl: photo?.thumbnailUrl ?? null,
+        lastMessage: row.lastMessage,
+        lastMessageAt: row.lastMessageAt,
+        unread: row.unread === 1,
+      }
+    }),
+  )
   return context.json({ matches })
 })
 

@@ -1,5 +1,5 @@
 import type { Context, MiddlewareHandler } from 'hono'
-import type { UserStatus } from './db/schema'
+import type { UserStatus } from './db/legacy-schema'
 import type { Env as AuthEnv } from './env'
 import { isCsrfRequestAllowed, isSessionUnexpired, parseCookie, sha256Hex } from './auth-helpers'
 

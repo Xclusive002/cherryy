@@ -16,6 +16,16 @@ export const chatClientEventSchema = z.discriminatedUnion('type', [
   }),
 ])
 
+export const chatMessageInputSchema = z.object({
+  clientId: z.string().uuid(),
+  body: z.string().trim().min(1).max(2000),
+})
+
+export const chatReadInputSchema = z.object({
+  status: z.enum(['delivered', 'read']).default('read'),
+  messageIds: z.array(z.string().uuid()).max(100).optional(),
+})
+
 export const chatMessageSchema = z.object({
   id: z.string(),
   clientId: z.string().nullable(),

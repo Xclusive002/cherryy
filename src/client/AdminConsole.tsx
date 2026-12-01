@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import Image from 'next/image'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, Navigate } from 'react-router-dom'
 import { Button, Skeleton, Toast } from './design/primitives'
@@ -125,7 +126,7 @@ export default function AdminConsole() {
       <header className="admin-header">
         <div>
           <Link className="cherry-wordmark" to="/">
-            Cherry
+            Cherryy
           </Link>
           <p>Safety desk</p>
         </div>
@@ -220,7 +221,13 @@ export default function AdminConsole() {
             ) : photos.data?.photos.length ? (
               photos.data.photos.map((photo) => (
                 <article className="admin-photo" key={photo.id}>
-                  <img src={photo.imageUrl} alt={`Pending profile photo for ${photo.email}`} />
+                  <Image
+                    src={photo.imageUrl}
+                    alt={`Pending profile photo for ${photo.email}`}
+                    width={320}
+                    height={400}
+                    unoptimized
+                  />
                   <div>
                     <h3>{photo.email}</h3>
                     <p>Submitted {new Date(photo.createdAt * 1000).toLocaleString()}</p>

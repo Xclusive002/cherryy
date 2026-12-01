@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type RefObject } from 'react'
+import Image from 'next/image'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
 import { Button, DuotonePhoto, EmptyState, IntentTape, Skeleton, Toast } from './design/primitives'
@@ -18,6 +19,8 @@ const profileReportReasons: ReadonlyArray<readonly [ReportReason, string]> = [
 interface DiscoveryPhoto {
   id: string
   position: number
+  width: number
+  height: number
   url: string
   thumbnailUrl: string
 }
@@ -161,7 +164,7 @@ function MatchMoment({
   ownPhoto: string | null
   onClose: () => void
 }) {
-  const photo = candidate.photos[0]?.url
+  const photo = candidate.photos[0]
   const dialogRef = useDialogFocus(onClose)
   return (
     <div className="discovery-match-backdrop" role="presentation" onClick={onClose}>
@@ -175,16 +178,26 @@ function MatchMoment({
       >
         <div className="discovery-match-portraits" aria-hidden="true">
           {ownPhoto ? (
-            <img
+            <Image
               className="discovery-match-photo discovery-match-photo--you"
               src={ownPhoto}
               alt=""
+              width={320}
+              height={400}
+              unoptimized
             />
           ) : (
             <div className="discovery-match-photo discovery-match-photo--you" />
           )}
           {photo && (
-            <img className="discovery-match-photo discovery-match-photo--them" src={photo} alt="" />
+            <Image
+              className="discovery-match-photo discovery-match-photo--them"
+              src={photo.url}
+              alt=""
+              width={photo.width}
+              height={photo.height}
+              unoptimized
+            />
           )}
           <span className="discovery-match-spark" />
         </div>
@@ -269,9 +282,12 @@ function ProfileSheet({
         <div className="discovery-detail-photo">
           {photo ? (
             <figure className={`cherry-photo ${original ? 'is-original' : ''}`}>
-              <img
+              <Image
                 src={original ? photo.url : photo.thumbnailUrl}
                 alt={`${candidate.displayName}, photo ${activePhoto + 1}`}
+                width={photo.width}
+                height={photo.height}
+                unoptimized
               />
               <button
                 className="cherry-photo-toggle"
@@ -479,6 +495,8 @@ function DiscoveryCard({
           src={photo.thumbnailUrl}
           alt={`${candidate.displayName}'s profile photo`}
           className="discovery-card-photo"
+          width={photo.width}
+          height={photo.height}
         />
       ) : (
         <div className="discovery-no-photo">Photo unavailable</div>
@@ -710,7 +728,7 @@ export function DiscoveryExperience() {
     <main className="discovery-shell">
       <header className="discovery-header">
         <Link className="cherry-wordmark" to="/app">
-          Cherry
+          Cherryy
         </Link>
         <nav aria-label="Main navigation">
           <Link aria-current="page" to="/app">
@@ -930,7 +948,7 @@ export function MatchesScreen() {
     <main className="discovery-shell">
       <header className="discovery-header">
         <Link className="cherry-wordmark" to="/app">
-          Cherry
+          Cherryy
         </Link>
         <nav aria-label="Main navigation">
           <Link to="/app">Discover</Link>
@@ -977,7 +995,7 @@ export function MatchesScreen() {
           <li key={item.id}>
             <Link className="matches-row" to={`/chat/${encodeURIComponent(item.id)}`}>
               {item.photoUrl ? (
-                <img src={item.photoUrl} alt="" />
+                <Image src={item.photoUrl} alt="" width={320} height={320} unoptimized />
               ) : (
                 <span className="matches-avatar">{item.displayName.slice(0, 1)}</span>
               )}

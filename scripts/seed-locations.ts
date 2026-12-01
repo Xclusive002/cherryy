@@ -1,51 +1,32 @@
-import { spawnSync } from 'node:child_process'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import postgres from 'postgres'
+import { z } from 'zod'
+import { SUPPORTED_AFRICAN_COUNTRY_CODES } from '../src/shared/location'
 
 const DATASET_URL =
   'https://raw.githubusercontent.com/dr5hn/countries-states-cities-database/master/json/countries+states+cities.json'
 const miCountries = new Set(['US', 'GB', 'LR', 'MM'])
+const supportedCountries = new Set<string>(SUPPORTED_AFRICAN_COUNTRY_CODES)
 const ulidAlphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
-const args = process.argv.slice(2)
-const remote = args.includes('--remote')
-const local = args.includes('--local')
-const maxCountriesArg = args.find((argument) => argument.startsWith('--limit-countries='))
-const environmentArg = args.find((argument) => argument.startsWith('--env='))
-const databaseArg = args.find((argument) => argument.startsWith('--database='))
+const databaseUrl = z
+  .string()
+  .url()
+  .parse(process.env.DIRECT_URL ?? process.env.DATABASE_URL)
+const maxCountriesArg = process.argv
+  .slice(2)
+  .find((argument) => argument.startsWith('--limit-countries='))
 const maxCountries = maxCountriesArg
-  ? Number(maxCountriesArg.split('=')[1])
+  ? z.coerce.number().int().positive().parse(maxCountriesArg.slice('--limit-countries='.length))
   : Number.POSITIVE_INFINITY
-const environment = environmentArg?.slice('--env='.length)
-const databaseName =
-  databaseArg?.slice('--database='.length) ??
-  (environment === 'staging'
-    ? 'cherry-db-staging'
-    : environment === 'production'
-      ? 'cherry-db-production'
-      : 'cherry-db')
-const chunkByteLimit = 750_000
-const databaseMode = remote ? '--remote' : '--local'
-let sqlBuffer = ''
-let statementCount = 0
+const db = postgres(databaseUrl, { max: 1, prepare: false })
+type SqlValue = string | number | null
+const tableColumns = {
+  countries: ['id', 'iso2', 'name', 'phone_code', 'default_distance_unit', 'currency'],
+  states: ['id', 'country_id', 'name', 'code', 'lat', 'lng'],
+  cities: ['id', 'state_id', 'country_id', 'name', 'lat', 'lng', 'timezone', 'population'],
+} as const
 let countryCount = 0
 let stateCount = 0
 let cityCount = 0
-let sequence = 0
-let temporaryDirectory = ''
-
-if (remote === local) {
-  throw new Error('Choose exactly one mode: --local or --remote.')
-}
-if (environment && environment !== 'staging' && environment !== 'production') {
-  throw new Error('Choose --env=staging or --env=production.')
-}
-if (!databaseName.trim()) throw new Error('--database must name a D1 database.')
-if (remote && !environment && !databaseArg) {
-  throw new Error('Remote seeding requires --env=staging|production or --database=NAME.')
-}
-if (!(maxCountries > 0)) throw new Error('--limit-countries must be greater than zero.')
 
 function stableUlid(sourceId: string | number): string {
   let numericId = BigInt(sourceId)
@@ -60,10 +41,15 @@ function stableUlid(sourceId: string | number): string {
   return output
 }
 
-function quote(value: unknown): string {
-  if (value === null || value === undefined || value === '') return 'NULL'
-  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : 'NULL'
-  return `'${String(value).replaceAll("'", "''")}'`
+function optionalText(value: unknown): string | null {
+  return typeof value === 'string' && value.length > 0 ? value : null
+}
+
+function requiredText(value: unknown, label: string): string {
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new Error(`Location dataset record is missing ${label}.`)
+  }
+  return value
 }
 
 function coordinate(value: unknown): number | null {
@@ -96,51 +82,32 @@ function datasetObjects(value: unknown): Record<string, unknown>[] {
   return value.map(datasetObject)
 }
 
-function insertStatement(table: string, columns: string[], rows: unknown[][]): string {
-  const values = rows.map((row) => `(${row.map(quote).join(',')})`).join(',')
-  const updates = columns
-    .filter((column) => column !== 'id')
-    .map((column) => `\`${column}\`=excluded.\`${column}\``)
-    .join(',')
-  return `INSERT INTO \`${table}\` (${columns.map((column) => `\`${column}\``).join(',')}) VALUES ${values} ON CONFLICT(\`id\`) DO UPDATE SET ${updates};\n`
-}
-
-async function executePendingSql(): Promise<void> {
-  if (!sqlBuffer) return
-  sequence += 1
-  const sqlPath = join(temporaryDirectory, `locations-${sequence}.sql`)
-  await writeFile(sqlPath, sqlBuffer, 'utf8')
-  const wranglerPath = fileURLToPath(
-    new URL('../node_modules/wrangler/bin/wrangler.js', import.meta.url),
-  )
-  const commandArgs = [wranglerPath, 'd1', 'execute', databaseName, databaseMode, '--file', sqlPath]
-  if (environment) commandArgs.push('--env', environment)
-  const result = spawnSync(process.execPath, commandArgs, {
-    encoding: 'utf8',
-    maxBuffer: 8 * 1024 * 1024,
-  })
-  if (result.stdout) process.stdout.write(result.stdout)
-  if (result.stderr) process.stderr.write(result.stderr)
-  if (result.error) throw result.error
-  if (result.status !== 0) throw new Error(`wrangler d1 execute failed for SQL batch ${sequence}.`)
-  sqlBuffer = ''
-  statementCount = 0
-}
-
-async function appendStatement(statement: string): Promise<void> {
-  if (sqlBuffer.length + statement.length > chunkByteLimit || statementCount >= 100) {
-    await executePendingSql()
-  }
-  sqlBuffer += statement
-  statementCount += 1
-}
-
-async function appendRows(table: string, columns: string[], rows: unknown[][]): Promise<void> {
-  const rowsPerStatement = 50
+async function appendRows(table: keyof typeof tableColumns, rows: SqlValue[][]): Promise<void> {
+  const columns = tableColumns[table]
+  const rowsPerStatement = 100
   for (let offset = 0; offset < rows.length; offset += rowsPerStatement) {
-    await appendStatement(
-      insertStatement(table, columns, rows.slice(offset, offset + rowsPerStatement)),
-    )
+    const chunk = rows.slice(offset, offset + rowsPerStatement)
+    let placeholder = 0
+    const values = chunk.map((row) => `(${row.map(() => `$${++placeholder}`).join(',')})`)
+    const updates = columns
+      .filter((column) => column !== 'id')
+      .map((column) => `"${column}" = EXCLUDED."${column}"`)
+      .join(', ')
+    const query = `INSERT INTO "${table}" (${columns.map((column) => `"${column}"`).join(', ')}) VALUES ${values.join(', ')} ON CONFLICT ("id") DO UPDATE SET ${updates}`
+    await db.unsafe(query, chunk.flat())
+    if (table === 'cities') {
+      for (const row of chunk) {
+        const id = row[0]
+        const lat = row[4]
+        const lng = row[5]
+        if (typeof lat === 'number' && typeof lng === 'number') {
+          await db.unsafe(
+            'UPDATE "cities" SET "geog" = ST_SetSRID(ST_MakePoint($2, $3), 4326)::extensions.geography WHERE "id" = $1',
+            [id, lng, lat],
+          )
+        }
+      }
+    }
   }
 }
 
@@ -202,33 +169,31 @@ async function importCountry(value: unknown): Promise<void> {
   if (!/^[A-Z]{2}$/.test(iso2) || typeof country.name !== 'string' || !country.name) {
     throw new Error(`Dataset country is missing a valid ISO2 code or name: ${country.id}`)
   }
+  if (!supportedCountries.has(iso2)) return
 
-  await appendRows(
-    'countries',
-    ['id', 'iso2', 'name', 'phone_code', 'default_distance_unit', 'currency'],
+  await appendRows('countries', [
     [
-      [
-        countryId,
-        iso2,
-        country.name,
-        country.phonecode ? `+${String(country.phonecode).replace(/^\+/, '')}` : null,
-        miCountries.has(iso2) ? 'mi' : 'km',
-        country.currency ?? null,
-      ],
+      countryId,
+      iso2,
+      country.name,
+      country.phonecode ? `+${String(country.phonecode).replace(/^\+/, '')}` : null,
+      miCountries.has(iso2) ? 'mi' : 'km',
+      optionalText(country.currency),
     ],
-  )
+  ])
   countryCount += 1
 
   const states = datasetObjects(country.states)
-  const stateRows: unknown[][] = []
-  const cityRows: unknown[][] = []
+  const stateRows: SqlValue[][] = []
+  const cityRows: SqlValue[][] = []
   for (const state of states) {
     const stateId = stableUlid(datasetId(state.id))
+    const stateName = requiredText(state.name, 'a state name')
     stateRows.push([
       stateId,
       countryId,
-      state.name,
-      state.iso3166_2 ?? state.iso2 ?? null,
+      stateName,
+      optionalText(state.iso3166_2) ?? optionalText(state.iso2),
       coordinate(state.latitude),
       coordinate(state.longitude),
     ])
@@ -236,42 +201,43 @@ async function importCountry(value: unknown): Promise<void> {
 
     const stateCities = datasetObjects(state.cities)
     for (const city of stateCities) {
+      const cityName = requiredText(city.name, 'a city name')
       cityRows.push([
         stableUlid(datasetId(city.id)),
         stateId,
         countryId,
-        city.name,
+        cityName,
         coordinate(city.latitude),
         coordinate(city.longitude),
-        city.timezone ?? state.timezone ?? null,
+        optionalText(city.timezone) ?? optionalText(state.timezone),
         population(city.population),
       ])
       cityCount += 1
     }
   }
 
-  await appendRows('states', ['id', 'country_id', 'name', 'code', 'lat', 'lng'], stateRows)
+  await appendRows('states', stateRows)
 
   const countryCities = datasetObjects(country.cities)
   for (const city of countryCities) {
-    const cityStateId = city.state_id ? stableUlid(datasetId(city.state_id)) : null
+    const cityName = requiredText(city.name, 'a city name')
+    const cityStateId =
+      city.state_id === undefined || city.state_id === null || city.state_id === ''
+        ? null
+        : stableUlid(datasetId(city.state_id))
     cityRows.push([
       stableUlid(datasetId(city.id)),
       cityStateId,
       countryId,
-      city.name,
+      cityName,
       coordinate(city.latitude),
       coordinate(city.longitude),
-      city.timezone ?? null,
+      optionalText(city.timezone),
       population(city.population),
     ])
     cityCount += 1
   }
-  await appendRows(
-    'cities',
-    ['id', 'state_id', 'country_id', 'name', 'lat', 'lng', 'timezone', 'population'],
-    cityRows,
-  )
+  await appendRows('cities', cityRows)
 }
 
 async function main(): Promise<void> {
@@ -280,7 +246,6 @@ async function main(): Promise<void> {
     throw new Error(`Could not download location dataset: HTTP ${response.status}`)
   }
 
-  temporaryDirectory = await mkdtemp(join(tmpdir(), 'cherry-locations-'))
   try {
     for await (const country of readTopLevelObjects(response.body)) {
       await importCountry(country)
@@ -289,10 +254,9 @@ async function main(): Promise<void> {
       }
       if (countryCount >= maxCountries) break
     }
-    await executePendingSql()
     console.log(`Imported ${countryCount} countries, ${stateCount} states, ${cityCount} cities.`)
   } finally {
-    await rm(temporaryDirectory, { recursive: true, force: true })
+    await db.end()
   }
 }
 

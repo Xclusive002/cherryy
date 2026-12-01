@@ -119,6 +119,7 @@ authRoutes.post('/google', async (context) => {
       context.env,
       body.data.turnstileToken,
       context.req.header('cf-connecting-ip'),
+      new URL(context.req.url).hostname,
     )
   } catch (error) {
     if (error instanceof TurnstileUnavailableError) {

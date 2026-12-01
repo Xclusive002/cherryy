@@ -88,7 +88,7 @@ function getUser(context: { get(name: 'user'): AuthUser | null }) {
 
 settingsRoutes.get('/privacy', (context) =>
   context.json({
-    title: 'What Cherry stores',
+    title: 'What Cherryy stores',
     items: [
       'Your account uses your Google sign-in identifier and email address.',
       'Your profile includes your display name, age derived from your private date of birth, photos, bio and preferences.',
@@ -380,8 +380,8 @@ settingsRoutes.put('/pause', async (context) => {
       .bind(user.id, user.id)
       .all<{ id: string }>()
     for (const match of activeMatches.results) {
-      const stub = context.env.CHAT_ROOM.get(context.env.CHAT_ROOM.idFromName(match.id))
-      const response = await stub.fetch('https://chat.internal/_internal/close', {
+      const room = context.env.REALTIME.forMatch(match.id)
+      const response = await room.fetch('https://chat.internal/_internal/close', {
         method: 'POST',
       })
       if (!response.ok)
@@ -509,7 +509,7 @@ settingsRoutes.get('/export/:token', async (context) => {
     .first<{ objectKey: string; expiresAt: number }>()
   if (!record || record.expiresAt <= Math.floor(Date.now() / 1000))
     return context.json({ error: 'This export link is invalid or expired.' }, 404)
-  const file = await context.env.MEDIA.get(record.objectKey)
+  const file = await context.env.STORAGE.get(record.objectKey)
   if (!file) return context.json({ error: 'This export is no longer available.' }, 404)
   context.header('Content-Type', 'application/zip')
   context.header('Content-Disposition', 'attachment; filename="cherry-data-export.zip"')

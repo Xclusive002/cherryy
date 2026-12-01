@@ -1,5 +1,9 @@
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import type { Env } from './env'
 import { z } from 'zod'
+
+export const TURNSTILE_PROOF_COOKIE = 'cherryy_turnstile_proof'
+const TURNSTILE_PROOF_TTL_SECONDS = 10 * 60
 
 const turnstileResponseSchema = z.object({
   success: z.boolean(),
@@ -13,9 +17,10 @@ export class TurnstileUnavailableError extends Error {
 }
 
 export async function verifyTurnstile(
-  env: Env,
+  env: Pick<Env, 'TURNSTILE_SECRET' | 'APP_URL'>,
   token: string,
   remoteIp?: string,
+  expectedHostname?: string,
 ): Promise<boolean> {
   if (!env.TURNSTILE_SECRET || !token) return false
   const body = new URLSearchParams({
@@ -37,6 +42,36 @@ export async function verifyTurnstile(
     throw new TurnstileUnavailableError()
   }
   const parsed = turnstileResponseSchema.safeParse(result)
-  if (!parsed.success || !parsed.data.success || !env.APP_URL) return false
-  return parsed.data.hostname.toLowerCase() === new URL(env.APP_URL).hostname.toLowerCase()
+  const hostname = expectedHostname ?? (env.APP_URL ? new URL(env.APP_URL).hostname : null)
+  if (!parsed.success || !parsed.data.success || !hostname) return false
+  return parsed.data.hostname.toLowerCase() === hostname.toLowerCase()
+}
+
+export function createTurnstileProof(secret: string, now = Date.now()): string {
+  const expiresAt = Math.floor(now / 1000) + TURNSTILE_PROOF_TTL_SECONDS
+  const nonce = randomBytes(16).toString('base64url')
+  const payload = `${expiresAt}.${nonce}`
+  const signature = createHmac('sha256', secret).update(payload).digest('base64url')
+  return `${payload}.${signature}`
+}
+
+export function verifyTurnstileProof(value: string | undefined, secret: string, now = Date.now()) {
+  if (!value || value.length > 256) return false
+  const [expiresAtValue, nonce, signature, ...rest] = value.split('.')
+  const expiresAt = Number(expiresAtValue)
+  if (
+    rest.length ||
+    !Number.isSafeInteger(expiresAt) ||
+    expiresAt <= Math.floor(now / 1000) ||
+    expiresAt > Math.floor(now / 1000) + TURNSTILE_PROOF_TTL_SECONDS ||
+    !nonce ||
+    !signature
+  ) {
+    return false
+  }
+  const payload = `${expiresAtValue}.${nonce}`
+  const expected = createHmac('sha256', secret).update(payload).digest('base64url')
+  const actualBytes = Buffer.from(signature)
+  const expectedBytes = Buffer.from(expected)
+  return actualBytes.length === expectedBytes.length && timingSafeEqual(actualBytes, expectedBytes)
 }

@@ -117,6 +117,20 @@ describe('matching hard filters', () => {
       ),
     ).toBe(true)
   })
+
+  it('rejects mutually incompatible intent pairs', () => {
+    expect(
+      candidatePassesHardFilters(
+        user({ intent: 'tonight' }),
+        user({
+          id: '02USER',
+          gender: 'man',
+          seekingGenders: ['women'],
+          intent: 'ongoing_casual',
+        }),
+      ),
+    ).toBe(false)
+  })
 })
 
 describe('matching features', () => {

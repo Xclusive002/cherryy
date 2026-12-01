@@ -17,11 +17,11 @@ export default function Attributions() {
         <a href="https://github.com/dr5hn/countries-states-cities-database">
           countries-states-cities-database
         </a>
-        . The dataset is made available under the Open Database License (ODbL). Cherry’s use of the
+        . The dataset is made available under the Open Database License (ODbL). Cherryy’s use of the
         data does not imply endorsement by the contributors.
       </p>
       <p>
-        Dataset records are transformed into Cherry’s location tables. See the project repository
+        Dataset records are transformed into Cherryy’s location tables. See the project repository
         for the complete ODbL terms and attribution requirements.
       </p>
     </main>

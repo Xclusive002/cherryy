@@ -6,17 +6,17 @@ const legalContent: Record<LegalPageKind, { title: string; summary: string }> = 
   terms: {
     title: 'Terms',
     summary:
-      'These placeholder terms describe the rules for using Cherry and the responsibilities of members.',
+      'These placeholder terms describe the rules for using Cherryy and the responsibilities of members.',
   },
   privacy: {
     title: 'Privacy',
     summary:
-      'Cherry stores the information needed to run your account and show compatible people nearby. Your exact date of birth and precise location are never shown to other members.',
+      'Cherryy stores the information needed to run your account and show compatible people nearby. Your exact date of birth and precise location are never shown to other members.',
   },
   community: {
     title: 'Community rules',
     summary:
-      'These placeholder rules set expectations for respectful, consensual interactions on Cherry.',
+      'These placeholder rules set expectations for respectful, consensual interactions on Cherryy.',
   },
   safety: {
     title: 'Safety',
@@ -31,10 +31,10 @@ export default function LegalPage({ kind }: { kind: LegalPageKind }) {
     <main className="cherry-legal-page">
       <header className="cherry-site-header">
         <Link className="cherry-wordmark" to="/">
-          Cherry
+          Cherryy
         </Link>
         <Link className="cherry-text-link" to="/">
-          Back to Cherry
+          Back to Cherryy
         </Link>
       </header>
       <article className="cherry-legal-content">
@@ -53,7 +53,7 @@ export default function LegalPage({ kind }: { kind: LegalPageKind }) {
             </p>
             <h2>How location works</h2>
             <p>
-              You choose a city for discovery. Cherry stores that city and coarse coordinates
+              You choose a city for discovery. Cherryy stores that city and coarse coordinates
               rounded to about a kilometre; precise browser coordinates are not saved. Other members
               see your city and a distance band, never your coordinates. If you turn on travel mode,
               the temporary city and its end date are used until it expires or you switch it off.
@@ -71,7 +71,7 @@ export default function LegalPage({ kind }: { kind: LegalPageKind }) {
         <h2>Before you continue</h2>
         <p>
           This page is a draft for product review only. It is not legal advice and does not replace
-          the final policy approved for Cherry’s launch.
+          the final policy approved for Cherryy’s launch.
         </p>
         <p>
           For help with an account or a safety concern, use the in-product reporting tools when

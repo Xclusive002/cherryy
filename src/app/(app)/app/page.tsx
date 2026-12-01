@@ -1,0 +1,58 @@
+import { eq } from 'drizzle-orm'
+import { cookies } from 'next/headers'
+import Link from 'next/link'
+import { redirect } from 'next/navigation'
+import LogoutButton from '../../../components/logout-button'
+import { getAuthDatabase } from '../../../server/db/auth-runtime'
+import { profiles } from '../../../server/db/schema'
+import { createSupabaseServerClient } from '../../../server/supabase/server'
+
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+
+export default async function AppPage() {
+  const cookieStore = await cookies()
+  if (cookieStore.get('cherryy_age_confirmed')?.value !== '1') {
+    redirect('/?next=%2Fapp')
+  }
+
+  const supabase = await createSupabaseServerClient()
+  const { data } = await supabase.auth.getUser()
+  if (!data.user) redirect('/?error=sign-in-required')
+  if (!data.user.email_confirmed_at) redirect('/?error=email-unverified')
+
+  const [profile] = await getAuthDatabase()
+    .select({
+      status: profiles.status,
+      dateOfBirth: profiles.dateOfBirth,
+      onboardingDoneAt: profiles.onboardingDoneAt,
+    })
+    .from(profiles)
+    .where(eq(profiles.id, data.user.id))
+    .limit(1)
+  if (!profile || !profile.dateOfBirth) redirect('/onboarding')
+  if (profile.status === 'banned') redirect('/?error=account-unavailable')
+
+  return (
+    <main className="onboarding-screen">
+      <a className="wordmark" href="/">
+        Cherryy
+      </a>
+      <section className="onboarding-panel" aria-labelledby="app-title">
+        <p className="home-eyebrow">You are signed in</p>
+        <h1 id="app-title">Welcome to Cherryy.</h1>
+        <p>
+          {profile.onboardingDoneAt
+            ? 'Your profile is ready.'
+            : 'Your age is confirmed. Your profile stays private until setup is complete.'}
+        </p>
+        {profile.onboardingDoneAt && (
+          <Link className="home-action" href="/matches">
+            Open your matches
+          </Link>
+        )}
+        <LogoutButton />
+      </section>
+    </main>
+  )
+}

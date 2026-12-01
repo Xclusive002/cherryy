@@ -19,6 +19,13 @@ export function seekingGenderName(gender: string): string {
   return 'non_binary'
 }
 
+export function intentsCompatible(a: MatchUser['intent'], b: MatchUser['intent']): boolean {
+  return !(
+    (a === 'tonight' && b === 'ongoing_casual') ||
+    (a === 'ongoing_casual' && b === 'tonight')
+  )
+}
+
 export function candidatePassesHardFilters(
   actor: MatchUser,
   candidate: MatchUser,
@@ -40,6 +47,7 @@ export function candidatePassesHardFilters(
     !candidate.seekingGenders.includes('everyone')
   )
     return false
+  if (!intentsCompatible(actor.intent, candidate.intent)) return false
   if (actor.age < candidate.ageMin || actor.age > candidate.ageMax) return false
   if (candidate.age < actor.ageMin || candidate.age > actor.ageMax) return false
 

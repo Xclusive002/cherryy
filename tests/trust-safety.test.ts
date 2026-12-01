@@ -69,9 +69,8 @@ function createEnv(options: MockOptions = {}) {
         rateValues.delete(key)
       },
     },
-    CHAT_ROOM: {
-      idFromName: (id: string) => id,
-      get: () => ({
+    REALTIME: {
+      forMatch: () => ({
         async fetch() {
           return new Response(null, { status: 200 })
         },

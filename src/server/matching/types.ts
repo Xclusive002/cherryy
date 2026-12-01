@@ -5,7 +5,7 @@ export type AffinityWeights = Record<string, number>
 
 export interface MatchUser {
   id: string
-  status: 'pending' | 'active' | 'paused' | 'banned' | 'deleted'
+  status: 'pending' | 'active' | 'inactive' | 'paused' | 'banned' | 'deleted'
   createdAt: number
   lastActiveAt: number
   age: number

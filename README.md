@@ -1,106 +1,177 @@
-# Cherry
+# Cherryy
 
-## Deployment
+Cherryy is an adults-only dating app for people who are direct about what they
+want. Its visual direction is “Last call”: nocturnal, tactile, warm, and
+consent-forward. See the [Cherry design skill](./.github/skills/cherry-design/SKILL.md).
 
-See [DEPLOY.md](./DEPLOY.md) for staging and production resource setup,
-secrets, remote migrations, Cloudflare settings, automated deployments,
-rollback, and smoke tests.
+## Current status
+
+The Next.js/Vercel migration is in progress. The App Router shell, Google sign-in,
+age checks, private photo uploads, signed photo delivery, PostGIS feed retrieval,
+transactional swipes, and the native Realtime chat flow are available. Remaining
+legacy API authorization, the full feature UI, and live deployment verification
+still need work. Keep existing Cloudflare resources and data until a tested
+cutover.
+See [MIGRATION.md](./MIGRATION.md) for status and risks.
+
+## Stack
+
+- Next.js App Router, React, strict TypeScript, and Tailwind CSS v4.
+- Hono API handlers temporarily dispatched through a Next.js catch-all route.
+- Supabase Postgres and private Storage, Supabase Realtime/Queues, and Upstash
+  Redis.
+- Drizzle ORM and Postgres migrations under `drizzle/`.
+- Vercel functions and cron for server and scheduled work.
+
+The Vercel function region is currently `iad1`. TODO: change it to the region
+nearest the Supabase project before deployment.
+
+## Local development
+
+Use Node.js 24 and pnpm 10:
+
+```powershell
+pnpm install --frozen-lockfile
+Copy-Item .env.example .env.local
+pnpm dev
+```
+
+The landing page and `/api/health` work without connecting to Supabase. Other
+API routes require the server-side values in `.env.local`; never commit that
+file or expose service-role, database, cron, Turnstile, or email secrets to the
+browser.
+
+Open `http://localhost:3000` and verify
+`http://localhost:3000/api/health`.
+
+## Environment and database
+
+`.env.example` lists the variables and their source. `DATABASE_URL` is the
+Supabase pooled connection; `DIRECT_URL` is for migrations and the location
+seed. Review the migration SQL before applying it to any shared database.
+Migrations `0006` and `0007` add the protected cron state/deletion queue and
+report-resolution timestamps used by scheduled cleanup.
+`BLOCKED_COUNTRIES` and their notice text require legal review before launch.
+Migration `0003` creates the private WebP-only `photos` Storage bucket. Photo
+uploads go through `/api/onboarding/photos`; the server validates and converts
+JPEG, PNG, or WebP input (up to 8 MB) to WebP and stores full-size and thumbnail
+objects. Only one-hour signed URLs are returned, and unapproved photos are
+visible only to their owner.
+
+The matching feed reads candidates with PostGIS and stores ranked cards in
+`feed_queue`. `/api/swipes` checks current eligibility and creates reciprocal
+matches in one transaction. Run the existing matching evaluation with
+`pnpm exec tsx scripts/eval-matching.ts`.
+
+## Chat
+
+The `/matches` and `/chat/[id]` screens use native Node.js route handlers for
+message history, idempotent sends, delivery/read updates, reports, blocks, and
+unmatches. The browser receives message changes and private typing/presence
+events through Supabase Realtime; Vercel functions do not host chat WebSockets.
+Apply `drizzle/0004_chat_realtime.sql` to add messages to the Realtime
+publication and authorize private match channels. Keep the channel private and
+retain the participant-only RLS policies from `drizzle/0001_rls.sql`.
+
+Chat sending requires the Upstash Redis REST variables in `.env.local` and in
+Vercel. The per-user/per-match limit is 20 messages per minute. Links and phone
+numbers are blocked in each sender's first three messages in a chat. Offline
+recipients can receive a generic Resend notification after the response; email
+does not include message text. Configure `RESEND_API_KEY` and `EMAIL_FROM` to
+enable delivery. Confirm migrations 0004 and 0005 and private Realtime
+authorization in the target Supabase project before testing with two signed-in
+browsers.
+
+## Trust and safety checklist
+
+Before launch, verify each control in the deployed environment:
+
+- [ ] First profile creation requires Turnstile proof in the [OAuth callback](./src/app/auth/callback/route.ts); onboarding review verifies Turnstile in the [onboarding handler](./src/server/onboarding.ts).
+- [ ] Reports are validated and rate-limited by the [report APIs](./src/app/api/reports/route.ts) and [chat report route](./src/app/api/matches/[id]/report/route.ts). Underage reports clear queued feed cards and close active conversations through [safety actions](./src/server/trust-safety-actions.ts), the [chat access check](./src/server/chat-access.ts), and [Realtime RLS migration 0005](./drizzle/0005_trust_safety_realtime.sql).
+- [ ] Blocks are available from the [profile block route](./src/app/api/users/[id]/block/route.ts) and [chat block route](./src/app/api/matches/[id]/block/route.ts); verify both feed directions and chat access stop immediately.
+- [ ] Admin access is server-checked against `ADMIN_EMAILS` by [admin access](./src/server/admin-access.ts) and the [admin page](<./src/app/(admin)/admin/page.tsx>). Report resolution, photo moderation, and account status changes write an `audit_log` row in the same transaction through the [admin API routes](./src/app/api/admin/).
+- [ ] Photos stay in the private `photos` bucket. Uploads use the [manual moderation queue](./src/server/photo-moderation.ts) and moderation images are served with short-lived signed URLs by the [admin photo queue](./src/app/api/admin/photos/route.ts).
+- [ ] Upstash limits cover [auth challenges and callbacks](./src/app/api/auth/turnstile/route.ts), [feed geo search](./src/app/api/feed/route.ts), [swipes](./src/app/api/swipes/route.ts), [uploads](./src/app/api/onboarding/photos/route.ts), [reports](./src/app/api/reports/route.ts), and [profile blocks](./src/app/api/users/[id]/block/route.ts). Chat sends also use the per-user/per-match [chat limiter](./src/server/chat-rate-limit.ts); legacy geo and auth endpoints use the [Hono middleware](./src/server/index.ts).
+- [ ] Country restrictions use `x-vercel-ip-country` in the [request proxy](./src/proxy.ts) and [country notice helper](./src/server/country-availability.ts). `BLOCKED_COUNTRIES` and all per-country notice text **require legal review before launch**.
+- [ ] Input schemas and limits are enforced at the relevant route boundaries; RLS is enabled by [migration 0001](./drizzle/0001_rls.sql), chat membership is scoped by [migration 0004](./drizzle/0004_chat_realtime.sql), and underage-review access is enforced by [migration 0005](./drizzle/0005_trust_safety_realtime.sql).
+- [ ] Scheduled jobs require the bearer secret in the [cron authorization helper](./src/server/cron/auth.ts); the [job implementations](./src/server/cron/jobs.ts) use resumable feed refresh, idempotent maintenance and cleanup, and bounded account deletion. New tables are RLS-enabled in [migration 0006](./drizzle/0006_new_the_initiative.sql), and [migration 0007](./drizzle/0007_living_roulette.sql) tracks report resolution for retention.
+
+Use the admin console at `/admin` only with a verified account listed in
+`ADMIN_EMAILS`. Configure Turnstile, Upstash, and the admin allowlist in Vercel
+before enabling the corresponding production flows.
+
+## Scheduled jobs
+
+The protected [feed refresh](./src/app/api/cron/feed-refresh/route.ts),
+[hourly maintenance](./src/app/api/cron/hourly/route.ts), and
+[daily cleanup](./src/app/api/cron/daily/route.ts) handlers require
+`Authorization: Bearer ${CRON_SECRET}`. Set a random `CRON_SECRET` of at least
+32 characters in `.env.local` and Vercel. The checked-in schedules run each job
+once per day at a different UTC hour so they work on Vercel Hobby. Hobby allows
+cron jobs at most once per day; Pro supports schedules as frequent as every
+minute. On Pro, you can change the hourly route's schedule in `vercel.json` to
+`0 * * * *`. Feed requests also rebuild queues with fewer than 20 candidates,
+so a daily feed-refresh schedule still tops up active users on demand.
+
+Run `pnpm dev`, set the same secret in the current PowerShell session, then
+trigger each route locally with `curl.exe`:
+
+```powershell
+$env:CRON_SECRET = "<same value as .env.local>"
+curl.exe -H "Authorization: Bearer $env:CRON_SECRET" http://localhost:3000/api/cron/feed-refresh
+curl.exe -H "Authorization: Bearer $env:CRON_SECRET" http://localhost:3000/api/cron/hourly
+curl.exe -H "Authorization: Bearer $env:CRON_SECRET" http://localhost:3000/api/cron/daily
+```
+
+Each route returns aggregate job counts and logs only the job name and counts;
+the feed refresh uses a persisted cursor and bounded batches, while deletion
+requests are retried safely.
 
 ## Google sign-in setup
 
-### Configure the OAuth consent screen
+1. In Google Cloud Console, create an OAuth client ID with application type
+   **Web application**. Add `http://localhost:3000` and your production origin
+   (for example, `https://cherryy.com`) as Authorized JavaScript origins.
+2. Set the Google client's Authorized redirect URI to the Supabase callback
+   URL exactly:
+   `https://<project-ref>.supabase.co/auth/v1/callback`.
+3. In Supabase, open **Authentication → Providers → Google**. Enable Google
+   and enter the Google client ID and client secret.
+4. In Supabase **Authentication → URL Configuration**, set the Site URL to
+   your production origin, for example `https://cherryy.com`.
+5. Add these Redirect URLs, replacing the example domains with the actual
+   Vercel project/team and production host:
+   - `http://localhost:3000/**`
+   - `https://*-<vercel-team>.vercel.app/**`
+   - `https://cherryy.com/**`
+6. Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
+   `SUPABASE_SERVICE_ROLE_KEY`, and `DATABASE_URL` in `.env.local`; set the
+   same values in Vercel for production and preview environments as
+   appropriate. Keep the service-role key server-only.
 
-1. Open [Google Cloud Console](https://console.cloud.google.com/) and create or select a project.
-2. Go to **Google Auth Platform → Branding**. Set Cherry as the app name and provide the support email and developer contact email.
-3. Go to **Google Auth Platform → Audience**. Choose **External** for a public app. While testing, add the Google accounts that may sign in as test users. Publish the consent screen before public production use.
-4. Go to **Google Auth Platform → Data Access** and request only the OpenID Connect scopes `openid`, `email`, and `profile`.
-5. Go to **Google Auth Platform → Clients → Create client**, choose **Web application**, and add these authorized redirect URIs:
-
-   ```text
-   http://localhost:5173/api/auth/google/callback
-   http://localhost:8787/api/auth/google/callback
-   https://YOUR_PRODUCTION_DOMAIN/api/auth/google/callback
-   ```
-
-   Replace `YOUR_PRODUCTION_DOMAIN` with the deployed HTTPS host, without a trailing slash. The URI must match exactly. Add an authorized JavaScript origin for the production host if the Google Console requests one; local development origins are `http://localhost:5173` and `http://localhost:8787`.
-
-6. Copy the client ID and client secret from the Web application client.
-
-The OAuth callback uses Arctic’s authorization-code flow with PKCE. The Worker verifies the signed state, exchanges the code, and checks Google’s token-info response for issuer, audience, expiry, and verified email before creating a session.
-
-### Configure local development
-
-Copy `.dev.vars.example` to `.dev.vars`, then fill in the values:
-
-```dotenv
-GOOGLE_CLIENT_ID=your-web-client-id
-GOOGLE_CLIENT_SECRET=your-web-client-secret
-SESSION_SECRET=at-least-32-random-characters
-TURNSTILE_SECRET=your-turnstile-secret
-TURNSTILE_SITE_KEY=your-turnstile-site-key
-APP_URL=http://localhost:5173
-ADMIN_EMAILS=
-BLOCKED_COUNTRIES=
-BLOCKED_COUNTRY_NOTICES={}
-RESEND_API_KEY=re_your_resend_api_key
-EMAIL_FROM=Cherry <notifications@your-domain.example>
-```
-
-Generate a session secret with a password manager or a cryptographically secure generator. Keep `.dev.vars` private and never commit it. The OAuth and Resend secrets are only needed at runtime; do not put them in Vite-prefixed client variables. Verify your sender domain with Resend before using its address.
-
-### Configure Cloudflare secrets
-
-For each deployed environment, set its secrets from the repository root:
+After confirming the age gate, use **Continue with Google**. Supabase returns
+to `/auth/callback`; that handler verifies the account email and provisions a
+pending profile. The server verifies date of birth during onboarding before
+accepting the account. `/api/me` returns only the signed-in user's safe account
+and onboarding state.
 
 ```powershell
-pnpm exec wrangler secret put GOOGLE_CLIENT_ID
-pnpm exec wrangler secret put GOOGLE_CLIENT_SECRET
-pnpm exec wrangler secret put SESSION_SECRET
-pnpm exec wrangler secret put TURNSTILE_SECRET
-pnpm exec wrangler secret put TURNSTILE_SITE_KEY
-pnpm exec wrangler secret put RESEND_API_KEY
+pnpm db:generate
+pnpm db:migrate
+pnpm db:seed-locations
 ```
 
-For named environments, use `--env staging` or `--env production`, for example:
+Only run database commands when the selected local or remote connection string
+is explicit and verified. Do not run these commands against a production
+project until migration and rollback plans are approved.
+
+## Checks
 
 ```powershell
-pnpm exec wrangler secret put GOOGLE_CLIENT_ID --env production
-pnpm exec wrangler secret put GOOGLE_CLIENT_SECRET --env production
-pnpm exec wrangler secret put SESSION_SECRET --env production
-pnpm exec wrangler secret put TURNSTILE_SECRET --env production
-pnpm exec wrangler secret put TURNSTILE_SITE_KEY --env production
-pnpm exec wrangler secret put RESEND_API_KEY --env production
+pnpm typecheck
+pnpm lint
+pnpm test
+pnpm build
 ```
 
-Set `APP_URL` to the canonical deployed origin and `EMAIL_FROM` to a verified Resend sender in each Worker environment. `ADMIN_EMAILS` is an optional comma-separated allowlist of administrator email addresses. Never set `SESSION_SECRET` or `RESEND_API_KEY` to a placeholder in production.
-
-### Turnstile and admin access
-
-Create a Cloudflare Turnstile widget for each deployed hostname. Set `TURNSTILE_SITE_KEY` to its public site key and set `TURNSTILE_SECRET` with `wrangler secret put TURNSTILE_SECRET` for local or deployed environments. The landing page uses the widget before Google sign-in, and onboarding completion verifies its token server-side. Local development can use Cloudflare's documented dummy site/secret keys; never use those test keys in production.
-
-Restrict `/admin` with a Cloudflare Access application as an additional perimeter. This is not a replacement for the Worker's authorization checks: every `/api/admin/*` request still requires `users.is_admin` or an email in `ADMIN_EMAILS`.
-
-### Country availability
-
-Set `BLOCKED_COUNTRIES` to a comma-separated list of ISO2 country codes after legal review. `BLOCKED_COUNTRY_NOTICES` may contain a JSON object mapping those codes to user-facing notices, for example `{"XY":"Cherry is not available in your country."}`. The default list is empty; this configuration is a product gate, not legal advice. **The country list and notices need legal review before launch.**
-
-### Security checklist
-
-- [x] Google sign-in and authentication endpoints are rate limited in [`src/server/index.ts`](./src/server/index.ts) and challenge-verified in [`src/server/auth.ts`](./src/server/auth.ts) / [`src/server/turnstile.ts`](./src/server/turnstile.ts).
-- [x] Origin and Fetch-Site checks reject cross-site writes in [`src/server/session.ts`](./src/server/session.ts); strict origin handling and security headers are applied in [`src/server/index.ts`](./src/server/index.ts).
-- [x] Reports validate bounded fields, require access to the profile, prioritize underage reports, and immediately place the target on a safety hold in [`src/server/trust-safety.ts`](./src/server/trust-safety.ts).
-- [x] Blocks remove both feed directions, unmatch, and close active chat rooms in [`src/server/trust-safety.ts`](./src/server/trust-safety.ts) and [`src/server/chat.ts`](./src/server/chat.ts).
-- [x] Admin APIs authorize `is_admin` or `ADMIN_EMAILS`, and record report, photo, and user actions in [`src/server/trust-safety.ts`](./src/server/trust-safety.ts).
-- [x] Pending photos remain private to their owner until approved; the default moderation provider is a manual queue in [`src/server/onboarding.ts`](./src/server/onboarding.ts) and [`src/server/photo-moderation.ts`](./src/server/photo-moderation.ts).
-- [x] Turnstile is checked server-side on Google sign-in and onboarding review completion in [`src/server/auth.ts`](./src/server/auth.ts), [`src/server/onboarding.ts`](./src/server/onboarding.ts), and [`src/server/turnstile.ts`](./src/server/turnstile.ts).
-- [x] Auth, swipe, upload, report, and geo-search endpoints use reusable KV rate limits in [`src/server/rate-limit.ts`](./src/server/rate-limit.ts) and [`src/server/index.ts`](./src/server/index.ts).
-- [x] Blocked-country notices are served and enforced by [`src/server/trust-safety.ts`](./src/server/trust-safety.ts), [`src/server/geo.ts`](./src/server/geo.ts), and [`src/server/onboarding.ts`](./src/server/onboarding.ts); the configured list requires legal review.
-- [x] Authorization, mutual block effects, and rate-limit behavior are covered in [`tests/trust-safety.test.ts`](./tests/trust-safety.test.ts).
-
-### Local callback addresses
-
-- Vite/Cloudflare Vite development: `http://localhost:5173/api/auth/google/callback`
-- Direct Wrangler development: `http://localhost:8787/api/auth/google/callback`
-- Production: `https://YOUR_PRODUCTION_DOMAIN/api/auth/google/callback`
-
-Register every address you actually use in the same Google OAuth Web client.
+Pull requests run typecheck, lint, and tests in GitHub Actions.

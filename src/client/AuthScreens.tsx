@@ -63,7 +63,7 @@ export function LandingPage() {
     <main className="cherry-landing">
       <header className="cherry-site-header">
         <Link className="cherry-wordmark" to="/">
-          Cherry
+          Cherryy
         </Link>
         <Link className="cherry-text-link" to="/legal/safety">
           Safety comes first
@@ -83,7 +83,7 @@ export function LandingPage() {
               checked={ageChecked}
               onChange={(event) => setAgeChecked(event.target.checked)}
             />
-            <span>I’m 18 or older. Cherry is for adults only.</span>
+            <span>I’m 18 or older. Cherryy is for adults only.</span>
           </label>
           <TurnstileWidget onToken={setTurnstileToken} />
           <button
@@ -168,7 +168,7 @@ export function LandingPage() {
         </div>
       )}
       <footer className="cherry-site-footer">
-        <span>Cherry is for adults who say what they’re looking for.</span>
+        <span>Cherryy is for adults who say what they’re looking for.</span>
         <nav aria-label="Legal and safety">
           <Link to="/legal/terms">Terms</Link>
           <Link to="/legal/privacy">Privacy</Link>
@@ -227,7 +227,7 @@ export function OnboardingPage() {
     <main className="cherry-onboarding">
       <header className="cherry-site-header">
         <Link className="cherry-wordmark" to="/">
-          Cherry
+          Cherryy
         </Link>
         <Link className="cherry-text-link" to="/legal/safety">
           Safety
@@ -236,7 +236,7 @@ export function OnboardingPage() {
       <div className="cherry-onboarding-intro">
         <p className="cherry-kicker">Make it yours</p>
         <h1>Start with the basics.</h1>
-        <p>Your date of birth stays private. It helps us keep Cherry adults-only.</p>
+        <p>Your date of birth stays private. It helps us keep Cherryy adults-only.</p>
       </div>
       <Sheet heading="Your profile">
         <p className="cherry-step-note">One step to get started</p>
@@ -307,7 +307,7 @@ export function AppHome() {
     <main className="cherry-app-page">
       <header className="cherry-site-header">
         <Link className="cherry-wordmark" to="/">
-          Cherry
+          Cherryy
         </Link>
         <Button
           variant="quiet"
@@ -326,7 +326,7 @@ export function AppHome() {
         <p className="cherry-kicker">Your corner of the night</p>
         <h1>Good to see you.</h1>
         <p className="cherry-lead">Signed in as {user?.email}</p>
-        <p>Your profile is ready. Discovery is the next part of Cherry.</p>
+        <p>Your profile is ready. Discovery is the next part of Cherryy.</p>
         {error && (
           <p className="cherry-error" role="alert">
             {error}

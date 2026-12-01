@@ -12,17 +12,53 @@ describe('match ordering', () => {
 })
 
 describe('schema constraints', () => {
-  it('defines the swipe and match uniqueness rules', async () => {
-    const { readFile, readdir } = await import('node:fs/promises')
-    const migrationFiles = (await readdir('migrations')).filter((file) => file.endsWith('.sql'))
-    expect(migrationFiles.length).toBeGreaterThan(0)
-    const migration = await readFile(`migrations/${migrationFiles[0]}`, 'utf8')
+  it('defines the Postgres swipe, match, photo, and feed constraints', async () => {
+    const { readFile } = await import('node:fs/promises')
+    const migration = await readFile('drizzle/0000_happy_darkhawk.sql', 'utf8')
 
-    expect(migration).toContain('CREATE UNIQUE INDEX `photos_user_position_unique`')
-    expect(migration).toContain('CREATE UNIQUE INDEX `matches_user_pair_unique`')
-    expect(migration).toContain('CREATE UNIQUE INDEX `swipes_actor_target_unique`')
-    expect(migration).toContain('CREATE TABLE `feed_queue`')
-    expect(migration).toContain('PRIMARY KEY(`user_id`, `candidate_id`)')
-    expect(migration).toContain('CHECK("matches"."user_a" < "matches"."user_b")')
+    expect(migration).toContain('CREATE UNIQUE INDEX "photos_user_position_unique"')
+    expect(migration).toContain('CONSTRAINT "matches_user_pair_unique" UNIQUE("user_a","user_b")')
+    expect(migration).toContain(
+      'CONSTRAINT "swipes_actor_target_unique" UNIQUE("actor_id","target_id")',
+    )
+    expect(migration).toContain('CREATE TABLE "feed_queue"')
+    expect(migration).toContain('PRIMARY KEY("user_id","candidate_id")')
+    expect(migration).toContain('CHECK ("matches"."user_a" < "matches"."user_b")')
+  })
+
+  it('keeps browser message access limited to active, unblocked match participants', async () => {
+    const { readFile } = await import('node:fs/promises')
+    const migration = await readFile('drizzle/0001_rls.sql', 'utf8')
+
+    expect(migration).toContain('ENABLE ROW LEVEL SECURITY')
+    expect(migration).toContain('SECURITY DEFINER')
+    expect(migration).toContain('can_read_match_messages')
+    expect(migration).toContain('GRANT EXECUTE ON FUNCTION')
+    expect(migration).toContain('CREATE POLICY "messages_select_match_participants"')
+    expect(migration).not.toContain('CREATE POLICY "messages_insert')
+  })
+
+  it('creates a private WebP-only photo bucket and supports learned matching weights', async () => {
+    const { readFile } = await import('node:fs/promises')
+    const migration = await readFile('drizzle/0003_even_komodo.sql', 'utf8')
+
+    expect(migration).toContain("VALUES ('photos', 'photos', false, 8388608, ARRAY['image/webp'])")
+    expect(migration).toContain('USING to_jsonb("pref_vector")')
+    expect(migration).toContain('reports_underage_open_target_idx')
+  })
+
+  it('publishes chat changes and restricts private Realtime channels to active participants', async () => {
+    const { readFile } = await import('node:fs/promises')
+    const migration = await readFile('drizzle/0004_chat_realtime.sql', 'utf8')
+
+    expect(migration).toContain(
+      'ALTER PUBLICATION "supabase_realtime" ADD TABLE "public"."messages"',
+    )
+    expect(migration).toContain("\"extension\" IN ('broadcast', 'presence')")
+    expect(migration).toContain('"extension" = \'broadcast\'')
+    expect(migration).toContain('"public"."can_read_match_messages"(match_id::uuid)')
+    expect(migration).toContain('FOR SELECT')
+    expect(migration).toContain('FOR INSERT')
+    expect(migration).not.toContain('ENABLE ROW LEVEL SECURITY')
   })
 })

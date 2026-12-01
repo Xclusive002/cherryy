@@ -60,10 +60,9 @@ describe('account deletion cleanup', () => {
     }
     const env = {
       DB: database,
-      MEDIA: media,
-      CHAT_ROOM: {
-        idFromName: (id: string) => id,
-        get: () => ({
+      STORAGE: media,
+      REALTIME: {
+        forMatch: () => ({
           fetch: async (url: string) => {
             calledUrls.push(url)
             return new Response(null, { status: 204 })

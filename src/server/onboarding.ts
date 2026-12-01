@@ -1,6 +1,5 @@
 import { Hono } from 'hono'
 import { and, eq } from 'drizzle-orm'
-import { drizzle } from 'drizzle-orm/d1'
 import { z } from 'zod'
 import { encodeGeohash } from '../shared/geo'
 import {
@@ -15,11 +14,17 @@ import {
   type OnboardingDraft,
   type OnboardingStep,
 } from '../shared/onboarding'
-import { onboardingDrafts, photos, type ModerationStatus } from './db/schema'
+import { onboardingDrafts } from './db/legacy-schema'
+import { photos, type ModerationStatus } from './db/schema'
 import { isAdultOnDate, isValidDateOfBirth, createUlid } from './auth-helpers'
 import type { Env } from './env'
 import type { AuthUser, AppContext } from './session'
-import { serializeProfile, type ProfilePhotoRecord, type ProfileRecord } from './profile-serializer'
+import {
+  serializePhotos,
+  serializeProfile,
+  type ProfilePhotoRecord,
+  type ProfileRecord,
+} from './profile-serializer'
 import { TurnstileUnavailableError, verifyTurnstile } from './turnstile'
 import { createModerationProvider } from './photo-moderation'
 import { countryNoticeFor } from './trust-safety'
@@ -72,8 +77,7 @@ function readDraft(json: string): OnboardingDraft {
 }
 
 async function loadDraft(userId: string, env: Env) {
-  const draft = await drizzle(env.DB)
-    .select()
+  const draft = await env.DRIZZLE.select()
     .from(onboardingDrafts)
     .where(eq(onboardingDrafts.userId, userId))
     .limit(1)
@@ -82,11 +86,9 @@ async function loadDraft(userId: string, env: Env) {
 
 async function ensureDraft(userId: string, env: Env) {
   const now = Math.floor(Date.now() / 1000)
-  await drizzle(env.DB)
-    .insert(onboardingDrafts)
+  await env.DRIZZLE.insert(onboardingDrafts)
     .values({ userId, currentStep: 'dob', draftJson: '{}', updatedAt: now })
     .onConflictDoNothing()
-    .run()
   const draft = await loadDraft(userId, env)
   if (!draft) throw new Error('The onboarding draft could not be created.')
   return draft
@@ -176,10 +178,6 @@ function magicBytesMatch(bytes: Uint8Array, mime: string): boolean {
   return false
 }
 
-function imageStream(bytes: Uint8Array): ReadableStream<Uint8Array> {
-  return new Blob([bytes.slice().buffer]).stream()
-}
-
 async function profileForUser(userId: string, env: Env) {
   const record = await env.DB.prepare(
     `SELECT p.user_id AS userId, p.display_name AS displayName, p.dob, p.gender, p.bio,
@@ -195,7 +193,8 @@ async function profileForUser(userId: string, env: Env) {
     .first<ProfileRecord>()
   if (!record) return null
   const { results } = await env.DB.prepare(
-    `SELECT id, position, width, height, moderation_status AS moderationStatus, created_at AS createdAt
+    `SELECT id, storage_key AS storageKey, position, width, height,
+            moderation_status AS moderationStatus, created_at AS createdAt
      FROM photos WHERE user_id = ? ORDER BY position ASC`,
   )
     .bind(userId)
@@ -214,7 +213,8 @@ onboardingRoutes.get('/', async (context) => {
     .bind(user.id)
     .first<{ count: number }>()
   const photoRows = await context.env.DB.prepare(
-    `SELECT id, position, width, height, moderation_status AS moderationStatus, created_at AS createdAt
+    `SELECT id, storage_key AS storageKey, position, width, height,
+            moderation_status AS moderationStatus, created_at AS createdAt
      FROM photos WHERE user_id = ? ORDER BY position ASC`,
   )
     .bind(user.id)
@@ -224,11 +224,7 @@ onboardingRoutes.get('/', async (context) => {
     currentStep: row.currentStep,
     data,
     photoCount: photoCount?.count ?? 0,
-    photos: photoRows.results.map((photo) => ({
-      ...photo,
-      url: `/api/onboarding/photos/${encodeURIComponent(photo.id)}`,
-      thumbnailUrl: `/api/onboarding/photos/${encodeURIComponent(photo.id)}?size=thumbnail`,
-    })),
+    photos: await serializePhotos(photoRows.results, user.id, user.id),
     city: city ?? null,
   })
 })
@@ -245,7 +241,7 @@ onboardingRoutes.put('/:step', async (context) => {
   const step = parsedStep.data
   const row = await ensureDraft(user.id, context.env)
   let data = readDraft(row.draftJson)
-  const db = drizzle(context.env.DB)
+  const db = context.env.DRIZZLE
 
   if (step === 'dob') {
     const body = await jsonBodySchema(dobStepSchema)(context.req.raw)
@@ -258,7 +254,7 @@ onboardingRoutes.put('/:step', async (context) => {
         .run()
       context.header('Set-Cookie', clearSessionCookie())
       return context.json(
-        { error: 'Cherry is only for adults 18 and older. This pending account was removed.' },
+        { error: 'Cherryy is only for adults 18 and older. This pending account was removed.' },
         403,
       )
     }
@@ -341,6 +337,7 @@ onboardingRoutes.put('/:step', async (context) => {
           context.env,
           body.turnstileToken,
           context.req.header('cf-connecting-ip'),
+          new URL(context.req.url).hostname,
         )
       } catch (error) {
         if (error instanceof TurnstileUnavailableError) {
@@ -411,9 +408,9 @@ onboardingRoutes.post('/photos', async (context) => {
     return context.json({ error: 'The file contents do not match its image type.' }, 415)
   }
 
-  let info: Awaited<ReturnType<ImagesBinding['info']>>
+  let info: Awaited<ReturnType<Env['IMAGES']['info']>>
   try {
-    info = await context.env.IMAGES.info(imageStream(bytes))
+    info = await context.env.IMAGES.info(bytes)
   } catch {
     return context.json({ error: 'This photo could not be decoded. Choose another image.' }, 400)
   }
@@ -440,33 +437,37 @@ onboardingRoutes.post('/photos', async (context) => {
   const photoId = createUlid()
   const key = `users/${user.id}/photos/${photoId}.webp`
   const thumbnailKey = `users/${user.id}/photos/${photoId}.thumb.webp`
-  const normalized = await context.env.IMAGES.input(imageStream(bytes))
-    .transform({ width: 1080, height: 1080, fit: 'scale-down' })
-    .output({ format: 'image/webp', quality: 82 })
-  const thumbnail = await context.env.IMAGES.input(imageStream(bytes))
-    .transform({ width: 320, height: 400, fit: 'cover' })
-    .output({ format: 'image/webp', quality: 78 })
-  const normalizedBytes = await new Response(normalized.image()).arrayBuffer()
-  const thumbnailBytes = await new Response(thumbnail.image()).arrayBuffer()
+  const normalizedBytes = await context.env.IMAGES.normalize(bytes, {
+    width: 1080,
+    height: 1080,
+    fit: 'inside',
+    quality: 82,
+  })
+  const thumbnailBytes = await context.env.IMAGES.normalize(bytes, {
+    width: 320,
+    height: 400,
+    fit: 'cover',
+    quality: 78,
+  })
   const now = Math.floor(Date.now() / 1000)
   let moderationStatus: ModerationStatus
 
   try {
-    await context.env.MEDIA.put(key, normalizedBytes, {
+    await context.env.STORAGE.put(key, normalizedBytes, {
       httpMetadata: { contentType: 'image/webp', cacheControl: 'private, max-age=300' },
     })
-    await context.env.MEDIA.put(thumbnailKey, thumbnailBytes, {
+    await context.env.STORAGE.put(thumbnailKey, thumbnailBytes, {
       httpMetadata: { contentType: 'image/webp', cacheControl: 'private, max-age=300' },
     })
     moderationStatus = await createModerationProvider().review(new Uint8Array(normalizedBytes))
     await context.env.DB.prepare(
-      `INSERT INTO photos (id, user_id, r2_key, position, width, height, moderation_status, created_at)
+      `INSERT INTO photos (id, user_id, storage_key, position, width, height, moderation_status, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     )
       .bind(photoId, user.id, key, count, width, height, moderationStatus, now)
       .run()
   } catch (error) {
-    await Promise.all([context.env.MEDIA.delete(key), context.env.MEDIA.delete(thumbnailKey)])
+    await Promise.all([context.env.STORAGE.delete(key), context.env.STORAGE.delete(thumbnailKey)])
     throw error
   }
   return context.json(
@@ -490,7 +491,9 @@ onboardingRoutes.get('/photos/:photoId', async (context) => {
   const user = getUser(context)
   if (!user) return context.json({ error: 'Sign in to view this photo.' }, 401)
   const photo = await context.env.DB.prepare(
-    `SELECT ph.r2_key AS r2Key, ph.user_id AS ownerId, ph.moderation_status AS moderationStatus
+    `SELECT ph.id, ph.storage_key AS storageKey, ph.user_id AS ownerId,
+            ph.position, ph.width, ph.height,
+            ph.moderation_status AS moderationStatus, ph.created_at AS createdAt
      FROM photos ph
      INNER JOIN users owner ON owner.id = ph.user_id
      LEFT JOIN preferences pref ON pref.user_id = owner.id
@@ -537,21 +540,12 @@ onboardingRoutes.get('/photos/:photoId', async (context) => {
       user.id,
       user.id,
     )
-    .first<{ r2Key: string; ownerId: string; moderationStatus: string }>()
+    .first<ProfilePhotoRecord & { ownerId: string }>()
   if (!photo) return context.json({ error: 'That photo is not available.' }, 404)
+  const [serializedPhoto] = await serializePhotos([photo], photo.ownerId, user.id)
+  if (!serializedPhoto) return context.json({ error: 'That photo is not available.' }, 404)
   const thumbnail = context.req.query('size') === 'thumbnail'
-  const object = await context.env.MEDIA.get(
-    thumbnail ? photo.r2Key.replace(/\.webp$/, '.thumb.webp') : photo.r2Key,
-  )
-  if (!object) throw new Error('The photo record exists but its private image is missing.')
-  return new Response(object.body, {
-    headers: {
-      'Content-Type': object.httpMetadata?.contentType ?? 'image/webp',
-      'Cache-Control': 'private, no-store',
-      'X-Content-Type-Options': 'nosniff',
-      'Content-Disposition': 'inline',
-    },
-  })
+  return Response.redirect(thumbnail ? serializedPhoto.thumbnailUrl : serializedPhoto.url, 302)
 })
 
 onboardingRoutes.delete('/photos/:photoId', async (context) => {
@@ -559,8 +553,7 @@ onboardingRoutes.delete('/photos/:photoId', async (context) => {
   if (!user) return context.json({ error: 'Sign in to remove this photo.' }, 401)
   if (user.status !== 'pending')
     return context.json({ error: 'Photos cannot be changed for this profile.' }, 409)
-  const [photo] = await drizzle(context.env.DB)
-    .select()
+  const [photo] = await context.env.DRIZZLE.select()
     .from(photos)
     .where(and(eq(photos.id, context.req.param('photoId')), eq(photos.userId, user.id)))
     .limit(1)
@@ -569,8 +562,8 @@ onboardingRoutes.delete('/photos/:photoId', async (context) => {
     .bind(photo.id, user.id)
     .run()
   await Promise.all([
-    context.env.MEDIA.delete(photo.r2Key),
-    context.env.MEDIA.delete(photo.r2Key.replace(/\.webp$/, '.thumb.webp')),
+    context.env.STORAGE.delete(photo.storageKey),
+    context.env.STORAGE.delete(photo.storageKey.replace(/\.webp$/, '.thumb.webp')),
   ])
   await context.env.DB.prepare(
     `UPDATE photos SET position = position - 1 WHERE user_id = ? AND position > ?`,

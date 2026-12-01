@@ -26,7 +26,7 @@ export default function DesignShowcase() {
       <header className="cherry-design-heading">
         <p className="cherry-kicker">Design room</p>
         <h1>Last call, in pieces.</h1>
-        <p>Primitives and interaction states for Cherry’s late-evening world.</p>
+        <p>Primitives and interaction states for Cherryy’s late-evening world.</p>
       </header>
 
       <section className="cherry-design-section" aria-labelledby="primitive-heading">
@@ -89,7 +89,7 @@ export default function DesignShowcase() {
         <h2 id="discovery-heading">Discovery, match, conversation</h2>
         <div className="cherry-flow-preview">
           <article className={`cherry-discovery-card ${matched ? 'is-matching' : ''}`}>
-            <DuotonePhoto src={samplePhoto} alt="Maya, a sample Cherry profile" />
+            <DuotonePhoto src={samplePhoto} alt="Maya, a sample Cherryy profile" />
             <div className="cherry-discovery-card-copy">
               <IntentTape>Something easy, this week</IntentTape>
               <h3>Maya, 29</h3>

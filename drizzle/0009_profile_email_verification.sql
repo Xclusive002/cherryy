@@ -1,4 +1,4 @@
-ALTER TABLE "profiles" ADD COLUMN "email_verified_at" timestamp with time zone;
+ALTER TABLE "profiles" ADD COLUMN IF NOT EXISTS "email_verified_at" timestamp with time zone;
 --> statement-breakpoint
 UPDATE public.profiles profile
 SET "email_verified_at" = auth_user.email_confirmed_at

@@ -47,7 +47,9 @@ Open `http://localhost:3000` and verify
 
 `.env.example` lists the variables and their source. `DATABASE_URL` is the
 Supabase pooled connection; `DIRECT_URL` is for migrations and the location
-seed. Review the migration SQL before applying it to any shared database.
+seed. Vercel's direct Git deployments do not apply database migrations. Review
+migration SQL and apply migrations from a trusted local shell before deploying
+code that depends on them.
 Migrations `0006` and `0007` add the protected cron state/deletion queue and
 report-resolution timestamps used by scheduled cleanup.
 `BLOCKED_COUNTRIES` and their notice text require legal review before launch.
@@ -165,8 +167,10 @@ pnpm db:seed-locations
 ```
 
 Only run database commands when the selected local or remote connection string
-is explicit and verified. Do not run these commands against a production
-project until migration and rollback plans are approved.
+is explicit and verified. For production, set `DIRECT_URL` locally to the
+confirmed Supabase direct connection string, review pending migrations and
+confirm backup/PITR recovery before running `pnpm db:migrate`. Vercel builds
+never run migrations.
 
 ## Checks
 
@@ -177,4 +181,5 @@ pnpm test
 pnpm build
 ```
 
-Pull requests run typecheck, lint, and tests in GitHub Actions.
+This repository does not use GitHub Actions. Run typecheck, lint, tests, and
+build locally before pushing; Vercel handles the build and deployment.

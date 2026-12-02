@@ -1,9 +1,9 @@
 # Direct deployment
 
-This project uses one Supabase project and one Vercel Production deployment.
-Every push to `main` runs checks, builds the app, applies database migrations,
-and deploys to Vercel. No staging project, release tags, or manual migration
-step is required.
+This project uses Vercel's Git integration for direct deployments from GitHub.
+Pushes to the configured production branch build and deploy on Vercel. This
+repository does not use GitHub Actions. Database migrations are separate and
+must be applied manually before deploying code that depends on them.
 
 ## 1. Set up Supabase
 
@@ -11,8 +11,8 @@ step is required.
    Extensions**.
 2. In **Project Settings → Database → Connection string**, copy:
    - The transaction pooler URL (port `6543`) for Vercel's `DATABASE_URL`.
-   - The direct connection URL for GitHub's `SUPABASE_DIRECT_URL` secret.
-     This URL is used only by the deployment workflow to apply migrations.
+   - The direct connection URL for `DIRECT_URL`. Use it locally to run Drizzle
+     migrations; do not add it to Vercel or commit it.
 3. Under **Authentication → Providers → Email**, enable email/password auth
    and turn **Confirm email** off. This lets existing unconfirmed accounts
    sign in as well as new users. Cherryy autoconfirms the Supabase Auth user
@@ -47,39 +47,48 @@ step is required.
 6. Connect Upstash Redis and set `UPSTASH_REDIS_REST_URL` and
    `UPSTASH_REDIS_REST_TOKEN`. Resend's `RESEND_API_KEY` and `EMAIL_FROM` are
    optional and enable profile email verification.
-7. Disable Vercel's automatic Git deployments for this project. The GitHub
-   Action below performs the production deployment after applying migrations,
-   preventing a second, ungated deployment on the same push.
+7. In **Settings → Git**, connect `Xclusive002/cherryy` and set `main` as the
+   Production Branch. Keep automatic Git deployments enabled. Vercel creates a
+   production deployment for pushes to `main` and Preview deployments for
+   other branches and pull requests.
 
-## 3. Add GitHub Actions secrets
+## 3. Deploy directly from GitHub
 
-Open the repository's **Settings → Secrets and variables → Actions** and add
-these repository secrets:
+After connecting the repository, pushing to `main` is enough to trigger a
+Vercel Production deployment. No GitHub Actions secrets, workflow runs, or
+manual Vercel CLI deploy are needed. Set all runtime environment variables in
+Vercel's Production environment, and add Preview values if Preview deployments
+need to access Supabase or other services.
 
-| Secret                | Where to get it                                        |
-| --------------------- | ------------------------------------------------------ |
-| `SUPABASE_DIRECT_URL` | Supabase direct database connection string             |
-| `VERCEL_TOKEN`        | Vercel account settings → Tokens                       |
-| `VERCEL_ORG_ID`       | Vercel project `.vercel/project.json` or Team settings |
-| `VERCEL_PROJECT_ID`   | Vercel project `.vercel/project.json`                  |
+If GitHub branch protection requires status checks from the removed Actions
+workflows, remove those required checks in the repository's branch protection
+settings.
 
-The workflow is [.github/workflows/deploy.yml](./.github/workflows/deploy.yml).
-It runs on pushes to `main`, checks types/lint/tests, builds using the
-Production environment variables pulled from Vercel, applies migrations, and
-deploys the prebuilt artifact. It never runs migrations inside the Vercel
-build.
+## 4. Apply database migrations
 
-## 4. Push to deploy
-
-Authenticate GitHub in your Git client, then push the branch:
+Vercel Git deployments do not apply Drizzle migrations. Before deploying code
+that depends on a schema change, review the SQL under `drizzle/`, confirm the
+Supabase project and direct database connection, and take a backup or verify
+PITR recovery. Set `DIRECT_URL` in your local PowerShell session to the
+Supabase **direct** connection string, then run:
 
 ```powershell
-git switch main
-git push origin main
+pnpm db:migrate
+Remove-Item Env:DIRECT_URL
 ```
 
-In GitHub, open **Actions → Deploy to Vercel** and follow the run. A successful
-run leaves the production deployment available at your Vercel domain.
+This applies pending migrations and records them in Drizzle's migration
+history. Apply migrations before the related code reaches production. For the
+current signup fix, migration `0009_profile_email_verification.sql` must be
+applied before retrying signup.
+
+If `public.profiles` does not exist, the database is missing the base schema;
+do not apply migration 0009 by itself. For a fresh Supabase project, open
+`drizzle/supabase-bootstrap.sql`, copy its full contents into the production
+project's **SQL Editor**, and run it once. The script applies migrations
+0000-0009 in order and records them in Drizzle's migration history. It stops
+if it detects the base Cherryy schema, so do not use it to update an existing
+database.
 
 To set up local development variables after linking the project:
 

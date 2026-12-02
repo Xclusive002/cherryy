@@ -31,7 +31,7 @@ CREATE TABLE "cities" (
 	"name" text NOT NULL,
 	"lat" double precision,
 	"lng" double precision,
-	"geog" "extensions.geography(Point,4326)",
+	"geog" extensions.geography(Point,4326),
 	"timezone" text,
 	"population" integer
 );
@@ -115,7 +115,7 @@ CREATE TABLE "profiles" (
 	"country_code" varchar(2) NOT NULL,
 	"state_id" uuid,
 	"city_id" uuid,
-	"geog" "extensions.geography(Point,4326)",
+	"geog" extensions.geography(Point,4326),
 	"timezone" text,
 	"distance_unit" "distance_unit" DEFAULT 'km' NOT NULL,
 	"onboarding_step" integer DEFAULT 0 NOT NULL,

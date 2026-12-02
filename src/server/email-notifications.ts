@@ -5,10 +5,18 @@ export interface EmailMessage {
   to: string
   subject: string
   text: string
+  html?: string
 }
 
 export interface EmailProvider {
   send(message: EmailMessage): Promise<void>
+}
+
+export class EmailDeliveryError extends Error {
+  constructor(readonly status: number) {
+    super(`Email delivery failed with status ${status}.`)
+    this.name = 'EmailDeliveryError'
+  }
 }
 
 export class ResendEmailProvider implements EmailProvider {
@@ -29,9 +37,10 @@ export class ResendEmailProvider implements EmailProvider {
         to: [message.to],
         subject: message.subject,
         text: message.text,
+        ...(message.html ? { html: message.html } : {}),
       }),
     })
-    if (!response.ok) throw new Error(`Email delivery failed with status ${response.status}.`)
+    if (!response.ok) throw new EmailDeliveryError(response.status)
   }
 }
 

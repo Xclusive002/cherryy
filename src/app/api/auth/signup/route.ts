@@ -6,11 +6,14 @@ import {
   PENDING_SIGNUP_COOKIE,
   PENDING_SIGNUP_TTL_SECONDS,
 } from '../../../../server/auth/pending-signup'
+import {
+  emailDeliveryStatus,
+  getConfirmationEmailProvider,
+  sendEmailVerification,
+} from '../../../../server/auth/verification-email'
 import { getAuthDatabase } from '../../../../server/db/auth-runtime'
 import { profiles } from '../../../../server/db/schema'
-import { getPublicEnv } from '../../../../env'
 import { createSupabaseAdminClient } from '../../../../server/supabase/admin'
-import { createSupabaseServerClient } from '../../../../server/supabase/server'
 import { enforceRateLimit } from '../../../../server/upstash-rate-limit'
 
 export const runtime = 'nodejs'
@@ -19,10 +22,6 @@ const signupSchema = z.object({
   email: z.string().trim().email().max(254),
   password: z.string().min(10).max(72),
 })
-
-function callbackUrl(): string {
-  return new URL('/auth/callback', getPublicEnv().NEXT_PUBLIC_APP_URL).toString()
-}
 
 export async function POST(request: NextRequest) {
   if (!isSameOriginRequest(request)) {
@@ -52,18 +51,30 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  const supabase = await createSupabaseServerClient({ writable: true })
-  const { data, error } = await supabase.auth.signUp({
+  const emailProvider = getConfirmationEmailProvider()
+  if (!emailProvider) {
+    return NextResponse.json(
+      { error: 'Email confirmation is not configured. Try again later.' },
+      { status: 503 },
+    )
+  }
+
+  const admin = createSupabaseAdminClient()
+  const { data, error } = await admin.auth.admin.createUser({
     email: parsedBody.data.email,
     password: parsedBody.data.password,
-    options: { emailRedirectTo: callbackUrl() },
+    email_confirm: false,
   })
 
   if (error) {
     const errorCode = 'code' in error ? error.code : 'unknown'
     if (errorCode === 'user_already_exists' || errorCode === 'email_exists') {
       return NextResponse.json(
-        { message: 'If this address can be used, a confirmation link is on its way.' },
+        {
+          message:
+            'An account may already use this email. Sign in or request a verification email.',
+          resend: true,
+        },
         { status: 202 },
       )
     }
@@ -75,37 +86,63 @@ export async function POST(request: NextRequest) {
   }
 
   const user = data.user
-  if (!user || user.identities?.length === 0) {
+  if (!user?.email) {
     return NextResponse.json(
-      { message: 'If this address can be used, a confirmation link is on its way.' },
-      { status: 202 },
+      { error: 'Your account could not be created. Try again shortly.' },
+      { status: 502 },
     )
   }
 
-  if (data.session) {
-    const { error: deletionError } = await createSupabaseAdminClient().auth.admin.deleteUser(
-      user.id,
-    )
-    const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' })
-    if (deletionError || signOutError) {
-      return NextResponse.json(
-        {
-          error:
-            'Email confirmation is disabled in Supabase, and the temporary account could not be cleared. Contact support.',
-        },
-        { status: 500 },
-      )
+  try {
+    await getAuthDatabase()
+      .insert(profiles)
+      .values({ id: user.id, status: 'pending' })
+      .onConflictDoNothing()
+  } catch (profileError) {
+    const errorCode =
+      typeof profileError === 'object' &&
+      profileError !== null &&
+      'code' in profileError &&
+      typeof profileError.code === 'string'
+        ? profileError.code
+        : 'unknown'
+    console.error('Pending profile creation failed', { code: errorCode })
+    const { error: deletionError } = await admin.auth.admin.deleteUser(user.id)
+    if (deletionError) {
+      console.error('Failed to clean up account after profile creation failed', {
+        code: deletionError.code ?? 'unknown',
+        status: deletionError.status ?? null,
+      })
     }
     return NextResponse.json(
-      { error: 'Enable email confirmation in Supabase before creating an account.' },
-      { status: 503 },
+      {
+        error: deletionError
+          ? 'Your account could not be set up or safely removed. Contact support.'
+          : 'Your profile could not be set up. Please try creating your account again.',
+      },
+      { status: deletionError ? 500 : 503 },
     )
   }
 
-  await getAuthDatabase()
-    .insert(profiles)
-    .values({ id: user.id, status: 'pending' })
-    .onConflictDoNothing()
+  try {
+    await sendEmailVerification(emailProvider, user.id, user.email)
+  } catch (deliveryError) {
+    const { error: deletionError } = await admin.auth.admin.deleteUser(user.id)
+    console.error('Signup confirmation email delivery failed', {
+      status: emailDeliveryStatus(deliveryError),
+      cleanupFailed: Boolean(deletionError),
+      cleanupCode: deletionError?.code ?? null,
+      cleanupStatus: deletionError?.status ?? null,
+    })
+    return NextResponse.json(
+      {
+        error: deletionError
+          ? 'We could not send the confirmation email or safely remove the temporary account. Contact support.'
+          : 'We could not send the confirmation email, so your temporary account was removed. Please try again.',
+      },
+      { status: deletionError ? 500 : 503 },
+    )
+  }
 
   const response = NextResponse.json({ next: '/onboarding' }, { status: 201 })
   response.cookies.set(PENDING_SIGNUP_COOKIE, createPendingSignupTicket(user.id), {

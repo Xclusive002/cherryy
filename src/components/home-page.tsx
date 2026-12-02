@@ -7,17 +7,19 @@ import { createSupabaseBrowserClient } from '../server/supabase/browser'
 
 interface HomePageContentProps {
   initialError?: string
+  initialNotice?: string
   initialMode?: 'signup' | 'signin'
   countryNotice?: string | null
 }
 
 export default function HomePageContent({
   initialError,
+  initialNotice,
   initialMode = 'signup',
   countryNotice,
 }: HomePageContentProps) {
   const [error, setError] = useState(initialError ?? '')
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState(initialNotice ?? '')
   const [mode, setMode] = useState<'signup' | 'signin'>(initialMode)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -44,6 +46,7 @@ export default function HomePageContent({
           error?: string
           message?: string
           next?: string
+          resend?: boolean
         }
         if (!response.ok) throw new Error(result.error ?? 'Your account could not be created.')
         if (result.next) {
@@ -51,6 +54,7 @@ export default function HomePageContent({
           return
         }
         setNotice(result.message ?? 'Check your email for a confirmation link.')
+        setShowResend(result.resend ?? false)
         return
       }
 

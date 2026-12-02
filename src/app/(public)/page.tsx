@@ -41,6 +41,11 @@ export default async function PublicHomePage({ searchParams }: PublicHomePagePro
   return (
     <HomePageContent
       initialError={params.error ? authErrors[params.error] : undefined}
+      initialNotice={
+        params.error === 'email-verified'
+          ? 'Your email is confirmed. Sign in to continue.'
+          : undefined
+      }
       initialMode={params.error || nextPath !== '/' ? 'signin' : 'signup'}
       countryNotice={countryNotice}
     />

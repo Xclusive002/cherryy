@@ -57,6 +57,13 @@
       "when": 1796129362776,
       "tag": "0007_living_roulette",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796215403975,
+      "tag": "0008_email_verification_tokens",
+      "breakpoints": true
     }
   ]
 }

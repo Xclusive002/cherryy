@@ -1,21 +1,28 @@
 import { NextResponse, type NextRequest } from 'next/server'
+import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { isSameOriginRequest } from '../../../../server/auth/access'
 import {
   PENDING_SIGNUP_COOKIE,
   readPendingSignupUserId,
 } from '../../../../server/auth/pending-signup'
-import { getPublicEnv } from '../../../../env'
+import {
+  emailDeliveryStatus,
+  getConfirmationEmailProvider,
+  sendEmailVerification,
+} from '../../../../server/auth/verification-email'
+import { getAuthDatabase } from '../../../../server/db/auth-runtime'
 import { createSupabaseAdminClient } from '../../../../server/supabase/admin'
-import { createSupabaseServerClient } from '../../../../server/supabase/server'
 import { enforceRateLimit } from '../../../../server/upstash-rate-limit'
 
 export const runtime = 'nodejs'
 
 const resendSchema = z.object({ email: z.string().trim().email().max(254).optional() })
 
-function callbackUrl(): string {
-  return new URL('/auth/callback', getPublicEnv().NEXT_PUBLIC_APP_URL).toString()
+function genericResponse() {
+  return NextResponse.json({
+    message: 'If this address has a pending account, a verification link is on its way.',
+  })
 }
 
 export async function POST(request: NextRequest) {
@@ -40,7 +47,8 @@ export async function POST(request: NextRequest) {
   const pendingSignupUserId = readPendingSignupUserId(
     request.cookies.get(PENDING_SIGNUP_COOKIE)?.value,
   )
-  let email = parsedBody.data.email
+  let pendingAccount: { userId: string; email: string }
+
   if (pendingSignupUserId) {
     const { data, error } =
       await createSupabaseAdminClient().auth.admin.getUserById(pendingSignupUserId)
@@ -56,26 +64,40 @@ export async function POST(request: NextRequest) {
         verified: true,
       })
     }
-    email = data.user.email
-  }
-  if (!email) {
+    pendingAccount = { userId: data.user.id, email: data.user.email }
+  } else if (parsedBody.data.email) {
+    const [account] = await getAuthDatabase().execute<{
+      userId: string
+      email: string
+      emailConfirmedAt: Date | null
+    }>(sql`
+      SELECT id AS "userId", email, email_confirmed_at AS "emailConfirmedAt"
+      FROM auth.users
+      WHERE lower(email) = lower(${parsedBody.data.email})
+      LIMIT 1
+    `)
+    if (!account || account.emailConfirmedAt) return genericResponse()
+    pendingAccount = { userId: account.userId, email: account.email }
+  } else {
     return NextResponse.json(
       { error: 'Sign in or enter an email address to request a verification link.' },
       { status: 400 },
     )
   }
 
-  const supabase = await createSupabaseServerClient()
-  const { error } = await supabase.auth.resend({
-    type: 'signup',
-    email,
-    options: { emailRedirectTo: callbackUrl() },
-  })
-  if (error) {
-    const errorCode = 'code' in error ? error.code : 'unknown'
+  const emailProvider = getConfirmationEmailProvider()
+  if (!emailProvider) {
+    return NextResponse.json(
+      { error: 'Email confirmation is not configured. Try again later.' },
+      { status: 503 },
+    )
+  }
+
+  try {
+    await sendEmailVerification(emailProvider, pendingAccount.userId, pendingAccount.email)
+  } catch (deliveryError) {
     console.error('Email verification resend failed', {
-      code: errorCode,
-      status: error.status ?? null,
+      status: emailDeliveryStatus(deliveryError),
     })
     return NextResponse.json(
       { error: 'A verification email could not be sent. Try again shortly.' },
@@ -83,7 +105,5 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  return NextResponse.json({
-    message: 'If this address has a pending account, a verification link is on its way.',
-  })
+  return genericResponse()
 }

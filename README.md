@@ -139,27 +139,22 @@ requests are retried safely.
    - `http://localhost:3000/auth/callback`
    - `https://*-<vercel-team>.vercel.app/auth/callback`
    - `https://www.cherryy.name.ng/auth/callback`
-3. In **Authentication → Email Templates → Confirm signup**, use a direct
-   token-hash link so confirmation also works if the email opens on another
-   device:
-
-   ```html
-   <h2>Confirm your email</h2>
-   <p>Verify your email to finish setting up your Cherryy account.</p>
-   <p><a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&amp;type=email">Verify email</a></p>
-   ```
-
-4. Set `NEXT_PUBLIC_APP_URL` to `http://localhost:3000` locally and
+3. Set `NEXT_PUBLIC_APP_URL` to `http://localhost:3000` locally and
    `https://www.cherryy.name.ng` in Vercel. Set
    `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
    `SUPABASE_SERVICE_ROLE_KEY`, and `DATABASE_URL` in `.env.local` and Vercel.
    Keep the service-role key server-only.
+4. In Resend, verify the sending domain and create an API key. Set
+   `RESEND_API_KEY` and `EMAIL_FROM` in `.env.local` and Vercel. Signup
+   confirmation is sent by Cherryy through Resend; no Supabase confirmation
+   email template or Supabase SMTP configuration is used.
 
 After confirming the age gate, users create an account with an email address
 and password. Cherryy creates a pending profile and allows only the first
-onboarding step through a signed, seven-day cookie. Supabase sends a
-confirmation link; unverified profiles remain private, and email verification
-is required before the rest of the app can be accessed. `/api/me` returns only
+onboarding step through a signed, seven-day cookie. Cherryy sends its own
+single-use, one-hour confirmation link through Resend and stores only a hash
+of its token. Unverified profiles remain private, and email verification is
+required before the rest of the app can be accessed. `/api/me` returns only
 the signed-in user's safe account and onboarding state.
 
 ```powershell

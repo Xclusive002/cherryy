@@ -22,16 +22,10 @@ step is required.
    - `http://localhost:3000/auth/callback`
    - `https://*-YOUR_TEAM.vercel.app/auth/callback`
    - `https://www.cherryy.name.ng/auth/callback`
-5. In **Authentication → Email Templates → Confirm signup**, set the
-   confirmation link to:
-
-   ```html
-   <a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&amp;type=email">Verify email</a>
-   ```
-
-   This lets the link establish a session even when opened on a different
-   device. The app supplies `/auth/callback` as the redirect URL.
-
+5. In Resend, verify the sending domain and create an API key. Set
+   `RESEND_API_KEY` and `EMAIL_FROM` in Vercel using the verified sender.
+   Cherryy sends its own single-use confirmation links through Resend; no
+   Supabase confirmation email template or SMTP setup is used.
 6. Keep the `photos` Storage bucket private. The migration creates/configures
    this bucket; verify it is private in **Storage → Buckets** after the first
    deployment.
@@ -49,8 +43,8 @@ step is required.
    Use values for your one Supabase project. Do not set `DIRECT_URL` in Vercel;
    the runtime uses `DATABASE_URL`.
 6. Connect Upstash Redis and set `UPSTASH_REDIS_REST_URL` and
-   `UPSTASH_REDIS_REST_TOKEN`. Optionally configure Resend keys as listed in
-   `.env.example`.
+   `UPSTASH_REDIS_REST_TOKEN`. Resend's `RESEND_API_KEY` and `EMAIL_FROM` are
+   required for email signup and verification.
 7. Disable Vercel's automatic Git deployments for this project. The GitHub
    Action below performs the production deployment after applying migrations,
    preventing a second, ungated deployment on the same push.

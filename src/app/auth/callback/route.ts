@@ -2,14 +2,20 @@ import { eq } from 'drizzle-orm'
 import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import { PENDING_SIGNUP_COOKIE } from '../../../server/auth/pending-signup'
+import {
+  consumeEmailVerificationToken,
+  restoreEmailVerificationToken,
+} from '../../../server/auth/verification-email'
 import { getAuthDatabase } from '../../../server/db/auth-runtime'
 import { profiles } from '../../../server/db/schema'
+import { createSupabaseAdminClient } from '../../../server/supabase/admin'
 import { createSupabaseServerClient } from '../../../server/supabase/server'
 import { enforceRateLimit } from '../../../server/upstash-rate-limit'
 
 export const runtime = 'nodejs'
 const callbackQuerySchema = z.union([
   z.object({ code: z.string().min(1).max(4096) }),
+  z.object({ verificationToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/) }),
   z.object({ tokenHash: z.string().min(1).max(4096), type: z.literal('email') }),
 ])
 
@@ -48,17 +54,47 @@ export async function GET(request: NextRequest) {
   if (rateLimitResponse) return rateLimitResponse
 
   const code = request.nextUrl.searchParams.get('code')
+  const verificationToken = request.nextUrl.searchParams.get('verification_token')
   const tokenHash = request.nextUrl.searchParams.get('token_hash')
   const parsedQuery = callbackQuerySchema.safeParse(
     code
       ? { code }
-      : {
-          tokenHash,
-          type: request.nextUrl.searchParams.get('type'),
-        },
+      : verificationToken
+        ? { verificationToken }
+        : {
+            tokenHash,
+            type: request.nextUrl.searchParams.get('type'),
+          },
   )
   if (!parsedQuery.success) {
     return callbackRedirect(request, '/?error=email-confirmation-invalid')
+  }
+
+  if ('verificationToken' in parsedQuery.data) {
+    const userId = await consumeEmailVerificationToken(parsedQuery.data.verificationToken)
+    if (!userId) {
+      return callbackRedirect(request, '/?error=email-confirmation-invalid')
+    }
+
+    const { error } = await createSupabaseAdminClient().auth.admin.updateUserById(userId, {
+      email_confirm: true,
+    })
+    if (error) {
+      let tokenRestored = true
+      try {
+        await restoreEmailVerificationToken(userId, parsedQuery.data.verificationToken)
+      } catch {
+        tokenRestored = false
+      }
+      console.error('Email confirmation failed', {
+        code: error.code ?? 'unknown',
+        status: error.status ?? null,
+        tokenRestored,
+      })
+      return callbackRedirect(request, '/?error=email-confirmation-failed')
+    }
+
+    return callbackRedirect(request, '/?error=email-verified', true)
   }
 
   if ('code' in parsedQuery.data) {

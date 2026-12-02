@@ -123,6 +123,7 @@ export const profiles = pgTable(
     status: profileStatusEnum('status').notNull().default('pending'),
     displayName: varchar('display_name', { length: 80 }),
     dateOfBirth: date('date_of_birth'),
+    emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true, mode: 'date' }),
     gender: text('gender'),
     bio: varchar('bio', { length: 500 }),
     languageCodes: text('language_codes')

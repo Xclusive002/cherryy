@@ -64,6 +64,13 @@
       "when": 1796215403975,
       "tag": "0008_email_verification_tokens",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796217634497,
+      "tag": "0009_profile_email_verification",
+      "breakpoints": true
     }
   ]
 }

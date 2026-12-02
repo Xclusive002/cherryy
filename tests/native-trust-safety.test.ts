@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const routeMocks = vi.hoisted(() => ({
   getAdminIdentity: vi.fn(),
-  getVerifiedChatUser: vi.fn(),
+  getAuthenticatedUser: vi.fn(),
   lockMatchForMember: vi.fn(),
   loadActiveMatch: vi.fn(),
   getAuthDatabase: vi.fn(),
@@ -13,7 +13,7 @@ vi.mock('../src/server/admin-access', () => ({
   getAdminIdentity: routeMocks.getAdminIdentity,
 }))
 vi.mock('../src/server/chat-access', () => ({
-  getVerifiedChatUser: routeMocks.getVerifiedChatUser,
+  getAuthenticatedUser: routeMocks.getAuthenticatedUser,
   lockMatchForMember: routeMocks.lockMatchForMember,
   loadActiveMatch: routeMocks.loadActiveMatch,
 }))
@@ -53,7 +53,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   routeMocks.isSameOriginRequest.mockReturnValue(true)
   routeMocks.getAdminIdentity.mockResolvedValue(null)
-  routeMocks.getVerifiedChatUser.mockResolvedValue(null)
+  routeMocks.getAuthenticatedUser.mockResolvedValue(null)
 
   const globalCache = globalThis as typeof globalThis & {
     cherryyRateLimitRedis?: unknown
@@ -72,7 +72,7 @@ describe('native trust and safety authorization', () => {
     expect(routeMocks.getAuthDatabase).not.toHaveBeenCalled()
   })
 
-  it('requires a verified session before recording a profile report', async () => {
+  it('requires an authenticated session before recording a profile report', async () => {
     const response = await postProfileReport(
       new Request('https://cherryy.test/api/reports', {
         method: 'POST',
@@ -84,7 +84,7 @@ describe('native trust and safety authorization', () => {
     expect(routeMocks.getAuthDatabase).not.toHaveBeenCalled()
   })
 
-  it('requires a verified session before blocking a profile', async () => {
+  it('requires an authenticated session before blocking a profile', async () => {
     const response = await postProfileBlock(
       new Request('https://cherryy.test/api/users/00000000-0000-4000-8000-000000000001/block', {
         method: 'POST',
@@ -98,9 +98,8 @@ describe('native trust and safety authorization', () => {
   it('does not read messages when the signed-in user is not a match member', async () => {
     const userId = '00000000-0000-4000-8000-000000000001'
     const matchId = '00000000-0000-4000-8000-000000000002'
-    routeMocks.getVerifiedChatUser.mockResolvedValue({
+    routeMocks.getAuthenticatedUser.mockResolvedValue({
       id: userId,
-      email_confirmed_at: '2025-01-01T00:00:00.000Z',
     })
     routeMocks.lockMatchForMember.mockResolvedValue(null)
     const transaction = vi.fn(async (callback: (executor: object) => unknown) =>

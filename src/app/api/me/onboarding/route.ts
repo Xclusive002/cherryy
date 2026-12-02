@@ -39,7 +39,7 @@ export async function POST(request: NextRequest) {
 
   const supabase = await createSupabaseServerClient({ writable: true })
   const { data, error } = await supabase.auth.getUser()
-  const signedInUser = !error && data.user?.email_confirmed_at ? data.user : null
+  const signedInUser = !error ? data.user : null
   const pendingSignupUserId = readPendingSignupUserId(
     request.cookies.get(PENDING_SIGNUP_COOKIE)?.value,
   )
@@ -63,7 +63,7 @@ export async function POST(request: NextRequest) {
 
   const db = getAuthDatabase()
   const [profile] = await db
-    .select({ status: profiles.status })
+    .select({ status: profiles.status, emailVerifiedAt: profiles.emailVerifiedAt })
     .from(profiles)
     .where(eq(profiles.id, userId))
     .limit(1)
@@ -113,7 +113,7 @@ export async function POST(request: NextRequest) {
     .where(eq(profiles.id, userId))
   return NextResponse.json({
     ageConfirmed: true,
-    emailVerified: Boolean(signedInUser),
+    emailVerified: Boolean(profile.emailVerifiedAt),
     next: 'profile',
   })
 }

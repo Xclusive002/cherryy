@@ -179,10 +179,13 @@ function magicBytesMatch(bytes: Uint8Array, mime: string): boolean {
 
 async function profileForUser(userId: string, env: Env) {
   const record = await env.DB.prepare(
-    `SELECT p.user_id AS userId, p.display_name AS displayName, p.dob, p.gender, p.bio,
+    `SELECT p.user_id AS userId, p.display_name AS displayName,
+            CASE WHEN u.email_verified = 1 THEN TRUE ELSE FALSE END AS emailVerified,
+            p.dob, p.gender, p.bio,
             p.country_code AS countryCode, co.name AS countryName, s.name AS stateName,
             c.name AS cityName, p.timezone, p.distance_unit AS distanceUnit
      FROM profiles p
+     LEFT JOIN users u ON u.id = p.user_id
      INNER JOIN countries co ON co.iso2 = p.country_code
      LEFT JOIN states s ON s.id = p.state_id
      LEFT JOIN cities c ON c.id = p.city_id

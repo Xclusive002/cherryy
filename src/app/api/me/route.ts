@@ -9,11 +9,8 @@ export const runtime = 'nodejs'
 export async function GET() {
   const supabase = await createSupabaseServerClient({ writable: true })
   const { data, error } = await supabase.auth.getUser()
-  if (error || !data.user || !data.user.email_confirmed_at) {
-    return NextResponse.json(
-      { error: 'Sign in with a verified email to continue.' },
-      { status: 401 },
-    )
+  if (error || !data.user) {
+    return NextResponse.json({ error: 'Sign in to continue.' }, { status: 401 })
   }
 
   const db = getAuthDatabase()
@@ -42,6 +39,7 @@ export async function GET() {
       onboardingStep: profiles.onboardingStep,
       onboardingDoneAt: profiles.onboardingDoneAt,
       dateOfBirth: profiles.dateOfBirth,
+      emailVerifiedAt: profiles.emailVerifiedAt,
     })
     .from(profiles)
     .where(eq(profiles.id, data.user.id))
@@ -58,7 +56,11 @@ export async function GET() {
   }
 
   return NextResponse.json({
-    user: { id: data.user.id, email: data.user.email ?? null },
+    user: {
+      id: data.user.id,
+      email: data.user.email ?? null,
+      emailVerified: profile.emailVerifiedAt !== null,
+    },
     onboarding: {
       status: profile.status,
       step: profile.onboardingDoneAt ? 'complete' : profile.dateOfBirth ? 'profile' : 'dob',

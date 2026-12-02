@@ -8,7 +8,6 @@ import {
 } from '../../../server/auth/verification-email'
 import { getAuthDatabase } from '../../../server/db/auth-runtime'
 import { profiles } from '../../../server/db/schema'
-import { createSupabaseAdminClient } from '../../../server/supabase/admin'
 import { createSupabaseServerClient } from '../../../server/supabase/server'
 import { enforceRateLimit } from '../../../server/upstash-rate-limit'
 
@@ -71,30 +70,39 @@ export async function GET(request: NextRequest) {
   }
 
   if ('verificationToken' in parsedQuery.data) {
-    const userId = await consumeEmailVerificationToken(parsedQuery.data.verificationToken)
+    const token = parsedQuery.data.verificationToken
+    const userId = await consumeEmailVerificationToken(token)
     if (!userId) {
       return callbackRedirect(request, '/?error=email-confirmation-invalid')
     }
 
-    const { error } = await createSupabaseAdminClient().auth.admin.updateUserById(userId, {
-      email_confirm: true,
-    })
-    if (error) {
+    let updatedProfile: { id: string } | undefined
+    try {
+      ;[updatedProfile] = await getAuthDatabase()
+        .update(profiles)
+        .set({ emailVerifiedAt: new Date(), updatedAt: new Date() })
+        .where(eq(profiles.id, userId))
+        .returning({ id: profiles.id })
+    } catch {
       let tokenRestored = true
       try {
-        await restoreEmailVerificationToken(userId, parsedQuery.data.verificationToken)
+        await restoreEmailVerificationToken(userId, token)
       } catch {
         tokenRestored = false
       }
-      console.error('Email confirmation failed', {
-        code: error.code ?? 'unknown',
-        status: error.status ?? null,
-        tokenRestored,
-      })
+      console.error('Profile email verification update failed', { tokenRestored })
+      return callbackRedirect(request, '/?error=email-confirmation-failed')
+    }
+    if (!updatedProfile) {
+      await restoreEmailVerificationToken(userId, token)
       return callbackRedirect(request, '/?error=email-confirmation-failed')
     }
 
-    return callbackRedirect(request, '/?error=email-verified', true)
+    const supabase = await createSupabaseServerClient({ writable: true })
+    const { data } = await supabase.auth.getUser()
+    const destination =
+      data.user?.id === userId ? '/profile?email-verified=1' : '/?error=email-verified'
+    return callbackRedirect(request, destination, true)
   }
 
   if ('code' in parsedQuery.data) {
@@ -127,14 +135,6 @@ export async function GET(request: NextRequest) {
   if (error || !user) {
     return callbackRedirect(request, '/?error=email-confirmation-failed')
   }
-  if (!user.email_confirmed_at) {
-    const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' })
-    if (signOutError) {
-      return callbackRedirect(request, '/?error=session-cleanup')
-    }
-    return callbackRedirect(request, '/?error=email-confirmation-failed')
-  }
-
   const db = getAuthDatabase()
   let [profile] = await db
     .select({ onboardingDoneAt: profiles.onboardingDoneAt })
@@ -151,6 +151,12 @@ export async function GET(request: NextRequest) {
   }
   if (!profile) {
     return callbackRedirect(request, '/?error=profile-setup')
+  }
+  if ('tokenHash' in parsedQuery.data) {
+    await db
+      .update(profiles)
+      .set({ emailVerifiedAt: new Date(), updatedAt: new Date() })
+      .where(eq(profiles.id, user.id))
   }
 
   const destination = adminEmail(user.email)

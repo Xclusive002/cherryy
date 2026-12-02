@@ -34,14 +34,14 @@ function escapeHtml(value: string): string {
 export function createVerificationEmail(verificationUrl: string) {
   const safeUrl = escapeHtml(verificationUrl)
   return {
-    subject: 'Your Cherryy hello is one click away',
+    subject: 'Add your purple check on Cherryy',
     text: [
-      'A little spark starts here.',
+      'A little extra trust looks good on you.',
       '',
-      'Confirm your email to finish setting up your Cherryy account:',
+      'Verify the email linked to your Cherryy profile to add the purple check:',
       verificationUrl,
       '',
-      'Then come back to finish your profile. It stays private while you set it up.',
+      'Your account is already ready to use. This optional check shows that you control this email address.',
       '',
       'If you did not create this account, you can ignore this email.',
       'Cherryy is for adults 18 and older.',
@@ -52,15 +52,15 @@ export function createVerificationEmail(verificationUrl: string) {
     <div style="max-width:560px;margin:0 auto;">
       <p style="margin:0 0 24px;color:#C9C6FF;font-size:15px;font-weight:700;letter-spacing:0.02em;">Cherryy</p>
       <div style="background:#EDE9FF;border-radius:28px 28px 8px 28px;padding:36px 32px;color:#0E0B2B;">
-        <p style="margin:0 0 12px;color:#5B43B8;font-size:14px;font-weight:700;">A little spark starts here</p>
-        <h1 style="margin:0 0 16px;font-size:30px;line-height:1.15;">Your Cherryy hello is one click away.</h1>
-        <p style="margin:0 0 24px;font-size:16px;line-height:1.6;">Confirm your email to finish setting up your account. Then you can come back and make your profile your own.</p>
+        <p style="margin:0 0 12px;color:#5B43B8;font-size:14px;font-weight:700;">A little extra trust looks good on you</p>
+        <h1 style="margin:0 0 16px;font-size:30px;line-height:1.15;">Add your purple check.</h1>
+        <p style="margin:0 0 24px;font-size:16px;line-height:1.6;">Verify the email linked to your Cherryy profile. Your account is already ready to use; this optional check shows that you control this email address.</p>
         <p style="margin:0 0 28px;">
-          <a href="${safeUrl}" style="display:inline-block;border-radius:999px;background:#2B3CFF;padding:15px 24px;color:#FFFFFF;font-size:16px;font-weight:700;text-decoration:none;">Confirm my email</a>
+          <a href="${safeUrl}" style="display:inline-block;border-radius:999px;background:#2B3CFF;padding:15px 24px;color:#FFFFFF;font-size:16px;font-weight:700;text-decoration:none;">Verify my email</a>
         </p>
-        <p style="margin:0;color:#494568;font-size:14px;line-height:1.6;">Your profile stays private while you set it up. If you did not create this account, ignore this email.</p>
+        <p style="margin:0;color:#494568;font-size:14px;line-height:1.6;">If you did not request this link, you can ignore this email.</p>
       </div>
-      <p style="margin:20px 4px 0;color:#C9C6FF;font-size:12px;line-height:1.5;">For adults 18 and older. One small confirmation, then the fun part.</p>
+      <p style="margin:20px 4px 0;color:#C9C6FF;font-size:12px;line-height:1.5;">For adults 18 and older. One small check, then back to the good part.</p>
     </div>
   </body>
 </html>`,

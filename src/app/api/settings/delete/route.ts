@@ -2,7 +2,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { isSameOriginRequest } from '../../../../server/auth/access'
-import { getVerifiedChatUser } from '../../../../server/chat-access'
+import { getAuthenticatedUser } from '../../../../server/chat-access'
 import { getAuthDatabase } from '../../../../server/db/auth-runtime'
 import { accountDeletionRequests, profiles } from '../../../../server/db/schema'
 import { enforceRateLimit } from '../../../../server/upstash-rate-limit'
@@ -23,10 +23,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Type DELETE to confirm account removal.' }, { status: 400 })
   }
 
-  const user = await getVerifiedChatUser()
+  const user = await getAuthenticatedUser()
   if (!user) {
     return NextResponse.json(
-      { error: 'Sign in with a verified email to delete your account.' },
+      { error: 'Sign in to delete your account.' },
       {
         status: 401,
       },

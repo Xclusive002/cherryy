@@ -37,7 +37,6 @@ export async function proxy(request: NextRequest) {
   if (!isApiRequest && !ageConfirmed) {
     const destination = protectedRedirect(pathname, {
       authenticated: false,
-      emailVerified: false,
       ageConfirmed: false,
       isAdmin: false,
     })
@@ -77,7 +76,6 @@ export async function proxy(request: NextRequest) {
     ? null
     : protectedRedirect(pathname, {
         authenticated: Boolean(user),
-        emailVerified: Boolean(user?.email_confirmed_at),
         ageConfirmed,
         isAdmin: isAdminEmail(user?.email),
       })
@@ -100,6 +98,7 @@ export const config = {
     '/admin/:path*',
     '/matches/:path*',
     '/chat/:path*',
+    '/profile/:path*',
     '/api/:path*',
   ],
 }

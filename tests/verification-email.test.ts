@@ -7,13 +7,14 @@ afterEach(() => {
 })
 
 describe('Resend verification email', () => {
-  it('includes a clear confirmation link in both HTML and plain text', () => {
+  it('explains optional profile verification and includes the link in both formats', () => {
     const url = 'https://cherryy.example/auth/callback?verification_token=secret&source=email'
     const message = createVerificationEmail(url)
 
     expect(message.subject).toContain('Cherryy')
     expect(message.text).toContain(url)
-    expect(message.html).toContain('Confirm my email')
+    expect(message.text).toContain('optional check')
+    expect(message.html).toContain('Verify my email')
     expect(message.html).toContain(
       'https://cherryy.example/auth/callback?verification_token=secret&amp;source=email',
     )

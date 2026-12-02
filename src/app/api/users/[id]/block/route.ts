@@ -2,7 +2,7 @@ import { and, eq, sql } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { isSameOriginRequest } from '../../../../../server/auth/access'
-import { getVerifiedChatUser } from '../../../../../server/chat-access'
+import { getAuthenticatedUser } from '../../../../../server/chat-access'
 import { broadcastMatchEvent } from '../../../../../server/chat-realtime'
 import { getAuthDatabase } from '../../../../../server/db/auth-runtime'
 import { blocks } from '../../../../../server/db/schema'
@@ -27,9 +27,9 @@ export async function POST(request: Request, context: RouteContext) {
     return NextResponse.json({ error: 'This profile is not available to block.' }, { status: 404 })
   }
 
-  const user = await getVerifiedChatUser()
+  const user = await getAuthenticatedUser()
   if (!user) {
-    return NextResponse.json({ error: 'Sign in with a verified email to block.' }, { status: 401 })
+    return NextResponse.json({ error: 'Sign in to block.' }, { status: 401 })
   }
   if (targetId.data === user.id) {
     return NextResponse.json({ error: 'You cannot block yourself.' }, { status: 400 })

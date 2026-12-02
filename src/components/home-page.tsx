@@ -24,15 +24,12 @@ export default function HomePageContent({
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [isResending, setIsResending] = useState(false)
-  const [showResend, setShowResend] = useState(false)
   const [showOriginalPhoto, setShowOriginalPhoto] = useState(false)
 
   async function submitAuthForm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError('')
     setNotice('')
-    setShowResend(false)
     setIsSubmitting(true)
 
     try {
@@ -46,7 +43,6 @@ export default function HomePageContent({
           error?: string
           message?: string
           next?: string
-          resend?: boolean
         }
         if (!response.ok) throw new Error(result.error ?? 'Your account could not be created.')
         if (result.next) {
@@ -54,7 +50,6 @@ export default function HomePageContent({
           return
         }
         setNotice(result.message ?? 'Check your email for a confirmation link.')
-        setShowResend(result.resend ?? false)
         return
       }
 
@@ -64,8 +59,9 @@ export default function HomePageContent({
       })
       if (signInError) {
         if (signInError.code === 'email_not_confirmed') {
-          setShowResend(true)
-          throw new Error('Verify your email before signing in. We can send another link.')
+          throw new Error(
+            'Supabase is still requiring email confirmation. Turn off Confirm email in Supabase, then try again.',
+          )
         }
         throw new Error('That email and password combination did not work.')
       }
@@ -74,29 +70,6 @@ export default function HomePageContent({
       setError(reason instanceof Error ? reason.message : 'Your account could not be opened.')
     } finally {
       setIsSubmitting(false)
-    }
-  }
-
-  async function resendVerification() {
-    setError('')
-    setNotice('')
-    setIsResending(true)
-    try {
-      const response = await fetch('/api/auth/resend-verification', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email }),
-      })
-      const result = (await response.json()) as { error?: string; message?: string }
-      if (!response.ok) throw new Error(result.error ?? 'The verification email could not be sent.')
-      setNotice(result.message ?? 'If this address is pending, a verification link is on its way.')
-      setShowResend(false)
-    } catch (reason) {
-      setError(
-        reason instanceof Error ? reason.message : 'The verification email could not be sent.',
-      )
-    } finally {
-      setIsResending(false)
     }
   }
 
@@ -126,7 +99,6 @@ export default function HomePageContent({
                   setMode('signup')
                   setError('')
                   setNotice('')
-                  setShowResend(false)
                 }}
                 type="button"
               >
@@ -139,7 +111,6 @@ export default function HomePageContent({
                   setMode('signin')
                   setError('')
                   setNotice('')
-                  setShowResend(false)
                 }}
                 type="button"
               >
@@ -185,16 +156,6 @@ export default function HomePageContent({
                     ? 'Continue to onboarding'
                     : 'Sign in'}
               </button>
-              {showResend && (
-                <button
-                  className="auth-resend"
-                  disabled={isResending || !email}
-                  onClick={() => void resendVerification()}
-                  type="button"
-                >
-                  {isResending ? 'Sending a new link…' : 'Resend verification email'}
-                </button>
-              )}
             </form>
           </section>
           {error && (

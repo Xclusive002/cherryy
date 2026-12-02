@@ -23,6 +23,7 @@ export interface ProfileRecord {
   cityName: string
   timezone: string | null
   distanceUnit: DistanceUnit
+  emailVerified?: boolean
 }
 
 export function ageOnDate(dateOfBirth: string, today = new Date()): number {
@@ -125,6 +126,7 @@ export async function serializeProfile(
       timezone: profile.timezone,
     },
     distanceUnit: profile.distanceUnit,
+    emailVerified: profile.emailVerified ?? false,
     photos: await serializePhotos(photos, profile.userId, viewerId),
   }
 }

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
 import { Button, DuotonePhoto, EmptyState, IntentTape, Skeleton, Toast } from './design/primitives'
 import { useAuth } from './AuthProvider'
+import EmailVerifiedBadge from '../components/email-verified-badge'
 import LocationPicker from './LocationPicker'
 import { reportReasonSchema, type ReportReason } from '../shared/enums'
 
@@ -29,6 +30,7 @@ interface Candidate {
   id: string
   displayName: string
   age: number
+  emailVerified: boolean
   gender: string
   bio: string | null
   location: { cityName: string; countryName: string; [key: string]: unknown }
@@ -51,6 +53,7 @@ interface MatchItem {
   isNew: boolean
   displayName: string
   age: number
+  emailVerified: boolean
   photoUrl: string | null
   lastMessage: string | null
   lastMessageAt: number | null
@@ -324,6 +327,7 @@ function ProfileSheet({
           </IntentTape>
           <h2 id="detail-heading">
             {candidate.displayName}, {candidate.age}
+            {candidate.emailVerified && <EmailVerifiedBadge />}
           </h2>
           <p className="discovery-location">
             {candidate.location.cityName}, {candidate.location.countryName} ·{' '}
@@ -506,6 +510,7 @@ function DiscoveryCard({
         <h2>
           {candidate.displayName}
           <span>, {candidate.age}</span>
+          {candidate.emailVerified && <EmailVerifiedBadge />}
         </h2>
         <p>
           {candidate.location.cityName} · {candidate.distanceBand}
@@ -1002,6 +1007,7 @@ export function MatchesScreen() {
               <span className="matches-copy">
                 <strong>
                   {item.displayName}, {item.age}
+                  {item.emailVerified && <EmailVerifiedBadge />}
                 </strong>
                 <span>{item.lastMessage ?? 'You both like each other. Start a conversation.'}</span>
               </span>

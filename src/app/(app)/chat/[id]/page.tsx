@@ -1,7 +1,7 @@
 import { notFound, redirect } from 'next/navigation'
 import { z } from 'zod'
 import ChatConversation from '../../../../components/chat-conversation'
-import { getVerifiedChatUser, loadActiveMatch } from '../../../../server/chat-access'
+import { getAuthenticatedUser, loadActiveMatch } from '../../../../server/chat-access'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -11,7 +11,7 @@ export default async function ChatPage({ params }: { params: Promise<{ id: strin
   const matchId = z.string().uuid().safeParse(id)
   if (!matchId.success) notFound()
 
-  const user = await getVerifiedChatUser()
+  const user = await getAuthenticatedUser()
   if (!user) redirect('/?error=sign-in-required')
   const match = await loadActiveMatch(matchId.data, user.id)
   if (!match) notFound()

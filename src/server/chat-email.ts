@@ -1,6 +1,7 @@
-import { sql } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { ResendEmailProvider } from './email-notifications'
 import { getAuthDatabase } from './db/auth-runtime'
+import { profiles } from './db/schema'
 import { isUserOnlineInMatch } from './chat-realtime'
 import { createSupabaseAdminClient } from './supabase/admin'
 
@@ -33,11 +34,18 @@ export async function notifyOfflineChatRecipient(
   if (!activeRows.length) return
   if (await isUserOnlineInMatch(matchId, recipientId)) return
 
+  const [profile] = await getAuthDatabase()
+    .select({ emailVerifiedAt: profiles.emailVerifiedAt })
+    .from(profiles)
+    .where(eq(profiles.id, recipientId))
+    .limit(1)
+  if (!profile?.emailVerifiedAt) return
+
   const admin = createSupabaseAdminClient()
   const { data, error } = await admin.auth.admin.getUserById(recipientId)
   if (error)
     throw new Error('The offline message recipient could not be verified.', { cause: error })
-  if (!data.user?.email || !data.user.email_confirmed_at) return
+  if (!data.user?.email) return
 
   await new ResendEmailProvider(apiKey, from).send({
     to: data.user.email,

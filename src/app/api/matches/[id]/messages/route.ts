@@ -3,7 +3,7 @@ import { and, desc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import {
-  getVerifiedChatUser,
+  getAuthenticatedUser,
   loadActiveMatch,
   lockMatchForMember,
 } from '../../../../../server/chat-access'
@@ -42,12 +42,9 @@ function serializeMessage(message: typeof messages.$inferSelect) {
 }
 
 export async function GET(request: Request, context: RouteContext) {
-  const user = await getVerifiedChatUser()
+  const user = await getAuthenticatedUser()
   if (!user) {
-    return NextResponse.json(
-      { error: 'Sign in with a verified email to view messages.' },
-      { status: 401 },
-    )
+    return NextResponse.json({ error: 'Sign in to view messages.' }, { status: 401 })
   }
 
   const { id } = await context.params
@@ -142,12 +139,9 @@ export async function POST(request: Request, context: RouteContext) {
     return NextResponse.json({ error: 'Enter a message up to 2,000 characters.' }, { status: 400 })
   }
 
-  const user = await getVerifiedChatUser()
+  const user = await getAuthenticatedUser()
   if (!user) {
-    return NextResponse.json(
-      { error: 'Sign in with a verified email to send messages.' },
-      { status: 401 },
-    )
+    return NextResponse.json({ error: 'Sign in to send messages.' }, { status: 401 })
   }
   if (!(await loadActiveMatch(matchId.data, user.id))) {
     return NextResponse.json({ error: 'This conversation is not available.' }, { status: 404 })

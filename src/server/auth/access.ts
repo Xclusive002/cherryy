@@ -1,6 +1,5 @@
 export interface ProtectedAccess {
   authenticated: boolean
-  emailVerified: boolean
   ageConfirmed: boolean
   isAdmin: boolean
 }
@@ -11,7 +10,6 @@ export function protectedRedirect(pathname: string, access: ProtectedAccess): st
   if (!access.authenticated) {
     return `/?next=${encodeURIComponent(pathname)}&error=sign-in-required`
   }
-  if (!access.emailVerified) return '/?error=email-unverified'
   if (pathname === '/admin' || pathname.startsWith('/admin/')) {
     if (!access.isAdmin) return '/app?error=admin-access-required'
   }

@@ -5,6 +5,7 @@ import type { RealtimeChannel } from '@supabase/supabase-js'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { z } from 'zod'
 import { Button, Toast } from '../client/design/primitives'
+import EmailVerifiedBadge from './email-verified-badge'
 import { createSupabaseBrowserClient } from '../server/supabase/browser'
 import { chatMessageSchema, type ChatMessage } from '../shared/chat'
 import { reportReasonSchema, type ReportReason } from '../shared/enums'
@@ -12,6 +13,7 @@ import { reportReasonSchema, type ReportReason } from '../shared/enums'
 interface MatchHeader {
   id: string
   displayName: string
+  emailVerified: boolean
   photoUrl: string | null
 }
 
@@ -633,7 +635,10 @@ export default function ChatConversation({ matchId, userId }: { matchId: string;
             <span aria-hidden="true" />
           )}
           <div>
-            <h1>{match.displayName}</h1>
+            <h1>
+              {match.displayName}
+              {match.emailVerified && <EmailVerifiedBadge />}
+            </h1>
             <p>{closed ? 'Conversation ended' : connection}</p>
           </div>
         </div>

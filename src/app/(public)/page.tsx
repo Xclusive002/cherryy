@@ -20,7 +20,6 @@ const authErrors: Record<string, string> = {
     'Your email could not be verified. Request a fresh link and try again.',
   'email-verifier-missing':
     'This confirmation link needs the browser where you created your account. Request a fresh link, or use the confirmation link from the same browser.',
-  'email-unverified': 'Verify your email address to continue.',
   'profile-setup': 'Your profile could not be created. Try signing in again.',
   'session-cleanup': 'This account could not be signed out safely. Contact support.',
   'sign-in-required': 'Sign in to continue.',

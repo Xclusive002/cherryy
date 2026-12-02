@@ -14,11 +14,11 @@ export interface ChatMatch extends Record<string, unknown> {
 
 export type ChatExecutor = Pick<PostgresJsDatabase<typeof schema>, 'execute'>
 
-export async function getVerifiedChatUser(): Promise<User | null> {
+export async function getAuthenticatedUser(): Promise<User | null> {
   const supabase = await createSupabaseServerClient({ writable: true })
   const { data, error } = await supabase.auth.getUser()
   if (error && error.status !== 400 && error.status !== 401) throw error
-  if (error || !data.user?.email_confirmed_at) return null
+  if (error || !data.user) return null
   return data.user
 }
 

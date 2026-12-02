@@ -3,10 +3,12 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
+import EmailVerifiedBadge from './email-verified-badge'
 
 interface MatchItem {
   id: string
   displayName: string
+  emailVerified: boolean
   photoUrl: string | null
   lastMessage: string | null
   lastMessageAt: number
@@ -96,7 +98,10 @@ export default function MatchesList() {
                     <span className="match-photo match-photo--empty" aria-hidden="true" />
                   )}
                   <span className="match-copy">
-                    <span className="match-name">{match.displayName}</span>
+                    <span className="match-name">
+                      {match.displayName}
+                      {match.emailVerified && <EmailVerifiedBadge />}
+                    </span>
                     <span className={match.unread ? 'match-preview is-unread' : 'match-preview'}>
                       {match.lastMessage ?? 'Say what you’re up for.'}
                     </span>

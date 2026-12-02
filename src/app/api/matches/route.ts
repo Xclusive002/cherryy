@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { sql } from 'drizzle-orm'
 import { getAuthDatabase } from '../../../server/db/auth-runtime'
-import { getVerifiedChatUser } from '../../../server/chat-access'
+import { getAuthenticatedUser } from '../../../server/chat-access'
 import {
   serializePhotos,
   type ProfilePhotoRecord,
@@ -14,6 +14,7 @@ interface MatchListRow extends Record<string, unknown> {
   id: string
   otherId: string
   displayName: string
+  emailVerified: boolean
   photoId: string | null
   storageKey: string | null
   position: number | null
@@ -28,18 +29,16 @@ interface MatchListRow extends Record<string, unknown> {
 }
 
 export async function GET() {
-  const user = await getVerifiedChatUser()
+  const user = await getAuthenticatedUser()
   if (!user) {
-    return NextResponse.json(
-      { error: 'Sign in with a verified email to view your matches.' },
-      { status: 401 },
-    )
+    return NextResponse.json({ error: 'Sign in to view your matches.' }, { status: 401 })
   }
 
   const rows = await getAuthDatabase().execute<MatchListRow>(sql`
     SELECT m."id"::text AS "id",
            other."id"::text AS "otherId",
            other."display_name" AS "displayName",
+           (other."email_verified_at" IS NOT NULL) AS "emailVerified",
            photo."id"::text AS "photoId",
            photo."storage_key" AS "storageKey",
            photo."position" AS "position",
@@ -133,6 +132,7 @@ export async function GET() {
       return {
         id: row.id,
         displayName: row.displayName ?? 'Cherryy member',
+        emailVerified: row.emailVerified,
         photoUrl: photo?.thumbnailUrl ?? null,
         lastMessage: row.lastMessage,
         lastMessageAt: row.lastMessageAt

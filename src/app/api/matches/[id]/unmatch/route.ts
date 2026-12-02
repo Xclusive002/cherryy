@@ -2,7 +2,7 @@ import { and, eq, isNull, or } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { isSameOriginRequest } from '../../../../../server/auth/access'
-import { getVerifiedChatUser, lockMatchForMember } from '../../../../../server/chat-access'
+import { getAuthenticatedUser, lockMatchForMember } from '../../../../../server/chat-access'
 import { broadcastMatchEvent } from '../../../../../server/chat-realtime'
 import { getAuthDatabase } from '../../../../../server/db/auth-runtime'
 import { feedQueue, matches } from '../../../../../server/db/schema'
@@ -26,12 +26,9 @@ export async function POST(request: Request, context: RouteContext) {
     return NextResponse.json({ error: 'This conversation is not available.' }, { status: 404 })
   }
 
-  const user = await getVerifiedChatUser()
+  const user = await getAuthenticatedUser()
   if (!user) {
-    return NextResponse.json(
-      { error: 'Sign in with a verified email to unmatch.' },
-      { status: 401 },
-    )
+    return NextResponse.json({ error: 'Sign in to unmatch.' }, { status: 401 })
   }
 
   const result = await getAuthDatabase().transaction(async (tx) => {

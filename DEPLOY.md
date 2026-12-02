@@ -14,18 +14,20 @@ step is required.
    - The direct connection URL for GitHub's `SUPABASE_DIRECT_URL` secret.
      This URL is used only by the deployment workflow to apply migrations.
 3. Under **Authentication → Providers → Email**, enable email/password auth
-   and turn **Confirm email** on. Cherryy lets new accounts start private
-   onboarding before confirmation, but blocks all other app access until the
-   email is verified. Disable the Google provider if it is currently enabled.
+   and turn **Confirm email** off. This lets existing unconfirmed accounts
+   sign in as well as new users. Cherryy autoconfirms the Supabase Auth user
+   at signup and tracks optional profile email verification separately.
+   Disable the Google provider if it is currently enabled.
 4. In **Authentication → URL Configuration**, set the Site URL to
    `https://www.cherryy.name.ng`. Add these Redirect URLs:
    - `http://localhost:3000/auth/callback`
    - `https://*-YOUR_TEAM.vercel.app/auth/callback`
    - `https://www.cherryy.name.ng/auth/callback`
 5. In Resend, verify the sending domain and create an API key. Set
-   `RESEND_API_KEY` and `EMAIL_FROM` in Vercel using the verified sender.
-   Cherryy sends its own single-use confirmation links through Resend; no
-   Supabase confirmation email template or SMTP setup is used.
+   `RESEND_API_KEY` and `EMAIL_FROM` in Vercel using the verified sender to
+   enable optional verification from the profile page. Resend is not needed
+   for signup or login; no Supabase confirmation email template or SMTP setup
+   is used.
 6. Keep the `photos` Storage bucket private. The migration creates/configures
    this bucket; verify it is private in **Storage → Buckets** after the first
    deployment.
@@ -44,7 +46,7 @@ step is required.
    the runtime uses `DATABASE_URL`.
 6. Connect Upstash Redis and set `UPSTASH_REDIS_REST_URL` and
    `UPSTASH_REDIS_REST_TOKEN`. Resend's `RESEND_API_KEY` and `EMAIL_FROM` are
-   required for email signup and verification.
+   optional and enable profile email verification.
 7. Disable Vercel's automatic Git deployments for this project. The GitHub
    Action below performs the production deployment after applying migrations,
    preventing a second, ungated deployment on the same push.
@@ -92,7 +94,7 @@ Keep `.env.local` private and never commit it.
 
 1. Set `NEXT_PUBLIC_APP_URL` to `https://www.cherryy.name.ng` in Vercel
    Production and `http://localhost:3000` for local development. Keep the
-   Supabase email provider enabled and **Confirm email** on.
+   Supabase email provider enabled and **Confirm email** off.
 2. Set a random `CRON_SECRET` of at least 32 characters in Vercel Production.
    Confirm the cron routes in **Settings → Cron Jobs** after deployment.
    Hobby schedules can run once per day; Pro supports schedules down to every

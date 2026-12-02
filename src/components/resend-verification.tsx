@@ -22,7 +22,7 @@ export default function ResendVerification() {
         message?: string
       }
       if (!response.ok) throw new Error(result.error ?? 'The verification email could not be sent.')
-      setMessage(result.message ?? 'Check your inbox for a verification link.')
+      setMessage(result.message ?? 'Check your inbox for the verification link.')
     } catch (reason) {
       setError(
         reason instanceof Error ? reason.message : 'The verification email could not be sent.',
@@ -40,7 +40,7 @@ export default function ResendVerification() {
         onClick={() => void resend()}
         type="button"
       >
-        {isSending ? 'Sending a new link…' : 'Resend verification email'}
+        {isSending ? 'Sending verification email…' : 'Send verification email'}
       </button>
       {message && (
         <p className="verification-feedback" role="status">

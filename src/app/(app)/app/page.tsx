@@ -19,13 +19,13 @@ export default async function AppPage() {
   const supabase = await createSupabaseServerClient()
   const { data } = await supabase.auth.getUser()
   if (!data.user) redirect('/?error=sign-in-required')
-  if (!data.user.email_confirmed_at) redirect('/?error=email-unverified')
 
   const [profile] = await getAuthDatabase()
     .select({
       status: profiles.status,
       dateOfBirth: profiles.dateOfBirth,
       onboardingDoneAt: profiles.onboardingDoneAt,
+      emailVerifiedAt: profiles.emailVerifiedAt,
     })
     .from(profiles)
     .where(eq(profiles.id, data.user.id))
@@ -52,6 +52,9 @@ export default async function AppPage() {
           </Link>
         )}
         <LogoutButton />
+        <Link className="home-action" href="/profile">
+          Profile and verification
+        </Link>
       </section>
     </main>
   )

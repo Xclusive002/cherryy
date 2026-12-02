@@ -9,6 +9,7 @@ const authMocks = vi.hoisted(() => ({
   createServerClient: vi.fn(),
   signOut: vi.fn(),
   signUp: vi.fn(),
+  signInWithPassword: vi.fn(),
   resend: vi.fn(),
   createUser: vi.fn(),
   updateUserById: vi.fn(),
@@ -69,6 +70,7 @@ describe('Supabase authentication', () => {
         getUser: authMocks.getUser,
         signOut: authMocks.signOut,
         signUp: authMocks.signUp,
+        signInWithPassword: authMocks.signInWithPassword,
         resend: authMocks.resend,
       },
     })
@@ -134,7 +136,6 @@ describe('Supabase authentication', () => {
     expect(
       protectedRedirect('/app/messages', {
         authenticated: false,
-        emailVerified: false,
         ageConfirmed: false,
         isAdmin: false,
       }),
@@ -142,7 +143,6 @@ describe('Supabase authentication', () => {
     expect(
       protectedRedirect('/app', {
         authenticated: false,
-        emailVerified: false,
         ageConfirmed: true,
         isAdmin: false,
       }),
@@ -205,7 +205,7 @@ describe('Supabase authentication', () => {
     expect(isSafeInternalPath('/onboarding')).toBe(true)
   })
 
-  it('returns 401 from /api/me when there is no verified user', async () => {
+  it('returns 401 from /api/me when there is no authenticated user', async () => {
     authMocks.getUser.mockResolvedValue(
       {
         data: { user: null },
@@ -217,19 +217,18 @@ describe('Supabase authentication', () => {
     const response = await GET()
     expect(response.status).toBe(401)
     expect(await response.json()).toEqual({
-      error: 'Sign in with a verified email to continue.',
+      error: 'Sign in to continue.',
     })
     expect(authMocks.getAuthDatabase).not.toHaveBeenCalled()
   }, 45_000)
 
-  it('returns only the signed-in user and onboarding state from /api/me', async () => {
+  it('allows an unverified session and returns only safe account and onboarding state from /api/me', async () => {
     authMocks.getUser.mockResolvedValue(
       {
         data: {
           user: {
             id: 'auth-user-id',
             email: 'adult@example.com',
-            email_confirmed_at: '2026-11-30T00:00:00Z',
             user_metadata: { private_detail: 'do not expose' },
           },
         },
@@ -248,6 +247,7 @@ describe('Supabase authentication', () => {
                 onboardingStep: 2,
                 onboardingDoneAt: null,
                 dateOfBirth: '1990-01-01',
+                emailVerifiedAt: null,
               },
             ],
           }),
@@ -259,12 +259,12 @@ describe('Supabase authentication', () => {
     const response = await GET()
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({
-      user: { id: 'auth-user-id', email: 'adult@example.com' },
+      user: { id: 'auth-user-id', email: 'adult@example.com', emailVerified: false },
       onboarding: { status: 'pending', step: 'profile', stepNumber: 2, complete: false },
     })
   })
 
-  it('creates a pending account and onboarding ticket for an email signup', async () => {
+  it('creates a pending account and signs the new user in without email verification', async () => {
     const userId = 'f281f3b2-c36a-4a46-92c7-81e64c0a6010'
     const onConflictDoNothing = vi.fn().mockResolvedValue(undefined)
     const values = vi.fn().mockReturnValue({ onConflictDoNothing })
@@ -273,6 +273,8 @@ describe('Supabase authentication', () => {
       data: { user: { id: userId, email: 'new@example.com' } },
       error: null,
     })
+    authMocks.signInWithPassword.mockResolvedValue({ error: null })
+    authMocks.getConfirmationEmailProvider.mockReturnValue(null)
     authMocks.getAuthDatabase.mockReturnValue({ insert })
 
     const { POST } = await import('../src/app/api/auth/signup/route')
@@ -293,94 +295,47 @@ describe('Supabase authentication', () => {
     expect(authMocks.createUser).toHaveBeenCalledWith({
       email: 'new@example.com',
       password: 'a-safe-password-123',
-      email_confirm: false,
+      email_confirm: true,
     })
-    expect(authMocks.sendEmailVerification).toHaveBeenCalledWith(
-      expect.anything(),
-      userId,
-      'new@example.com',
-    )
-    expect(values).toHaveBeenCalledWith({ id: userId, status: 'pending' })
-    expect(response.headers.get('set-cookie')).toContain('cherryy_pending_signup=')
+    expect(values).toHaveBeenCalledWith({
+      id: userId,
+      status: 'pending',
+      emailVerifiedAt: null,
+    })
+    expect(authMocks.signInWithPassword).toHaveBeenCalledWith({
+      email: 'new@example.com',
+      password: 'a-safe-password-123',
+    })
+    expect(authMocks.sendEmailVerification).not.toHaveBeenCalled()
   })
 
-  it('does not create an account when Resend is not configured', async () => {
-    authMocks.getConfirmationEmailProvider.mockReturnValue(null)
-    const { POST } = await import('../src/app/api/auth/signup/route')
-    const response = await POST(
-      new NextRequest('http://localhost:3000/api/auth/signup', {
-        method: 'POST',
-        headers: {
-          Origin: 'http://localhost:3000',
-          'Content-Type': 'application/json',
-          Cookie: 'cherryy_age_confirmed=1',
-        },
-        body: JSON.stringify({ email: 'new@example.com', password: 'a-safe-password-123' }),
-      }),
-    )
-
-    expect(response.status).toBe(503)
-    expect(await response.json()).toEqual({
-      error: 'Email confirmation is not configured. Try again later.',
-    })
-    expect(authMocks.createUser).not.toHaveBeenCalled()
-  })
-
-  it('removes a newly created account if Resend delivery fails', async () => {
-    const userId = 'f281f3b2-c36a-4a46-92c7-81e64c0a6010'
-    const onConflictDoNothing = vi.fn().mockResolvedValue(undefined)
-    const values = vi.fn().mockReturnValue({ onConflictDoNothing })
-    const insert = vi.fn().mockReturnValue({ values })
-    authMocks.createUser.mockResolvedValue({
-      data: { user: { id: userId, email: 'new@example.com' } },
+  it('sends optional email verification only for the signed-in user after onboarding', async () => {
+    authMocks.getUser.mockResolvedValue({
+      data: { user: { id: 'pending-user', email: 'pending@example.com' } },
       error: null,
     })
-    authMocks.sendEmailVerification.mockRejectedValue(new Error('delivery failed'))
-    authMocks.deleteUser.mockResolvedValue({ error: null })
-    authMocks.getAuthDatabase.mockReturnValue({ insert })
-
-    const { POST } = await import('../src/app/api/auth/signup/route')
-    const response = await POST(
-      new NextRequest('http://localhost:3000/api/auth/signup', {
-        method: 'POST',
-        headers: {
-          Origin: 'http://localhost:3000',
-          'Content-Type': 'application/json',
-          Cookie: 'cherryy_age_confirmed=1',
-        },
-        body: JSON.stringify({ email: 'new@example.com', password: 'a-safe-password-123' }),
-      }),
-    )
-
-    expect(response.status).toBe(503)
-    expect(await response.json()).toEqual({
-      error:
-        'We could not send the confirmation email, so your temporary account was removed. Please try again.',
-    })
-    expect(authMocks.deleteUser).toHaveBeenCalledWith(userId)
-    expect(response.headers.get('set-cookie')).toBeNull()
-  })
-
-  it('sends a fresh Resend verification message for a pending account', async () => {
     authMocks.getAuthDatabase.mockReturnValue({
-      execute: vi.fn().mockResolvedValue([
-        {
-          userId: 'pending-user',
-          email: 'pending@example.com',
-          emailConfirmedAt: null,
-        },
-      ]),
+      select: () => ({
+        from: () => ({
+          where: () => ({
+            limit: async () => [
+              {
+                status: 'active',
+                onboardingDoneAt: new Date(),
+                emailVerifiedAt: null,
+              },
+            ],
+          }),
+        }),
+      }),
     })
 
     const { POST } = await import('../src/app/api/auth/resend-verification/route')
     const response = await POST(
       new NextRequest('http://localhost:3000/api/auth/resend-verification', {
         method: 'POST',
-        headers: {
-          Origin: 'http://localhost:3000',
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ email: 'pending@example.com' }),
+        headers: { Origin: 'http://localhost:3000', 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
       }),
     )
 
@@ -392,34 +347,19 @@ describe('Supabase authentication', () => {
     )
   })
 
-  it('does not send an email or disclose whether an address is registered', async () => {
-    authMocks.getAuthDatabase.mockReturnValue({
-      execute: vi.fn().mockResolvedValue([
-        {
-          userId: 'verified-user',
-          email: 'verified@example.com',
-          emailConfirmedAt: new Date(),
-        },
-      ]),
-    })
-
+  it('requires an authenticated session to request profile email verification', async () => {
+    authMocks.getUser.mockResolvedValue({ data: { user: null }, error: null })
     const { POST } = await import('../src/app/api/auth/resend-verification/route')
     const response = await POST(
       new NextRequest('http://localhost:3000/api/auth/resend-verification', {
         method: 'POST',
-        headers: {
-          Origin: 'http://localhost:3000',
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ email: 'verified@example.com' }),
+        headers: { Origin: 'http://localhost:3000', 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
       }),
     )
 
-    expect(response.status).toBe(200)
+    expect(response.status).toBe(401)
     expect(authMocks.sendEmailVerification).not.toHaveBeenCalled()
-    expect(await response.json()).toEqual({
-      message: 'If this address has a pending account, a verification link is on its way.',
-    })
   })
 
   it('requires an age-confirmation cookie before email signup', async () => {
@@ -479,6 +419,7 @@ describe('Supabase authentication', () => {
       },
       error: null,
     })
+    const updateWhere = vi.fn().mockResolvedValue(undefined)
     authMocks.getAuthDatabase.mockReturnValue({
       select: () => ({
         from: () => ({
@@ -486,6 +427,9 @@ describe('Supabase authentication', () => {
             limit: async () => [{ onboardingDoneAt: null }],
           }),
         }),
+      }),
+      update: () => ({
+        set: () => ({ where: updateWhere }),
       }),
     })
 
@@ -500,22 +444,29 @@ describe('Supabase authentication', () => {
       token_hash: 'confirmation-token',
       type: 'email',
     })
+    expect(updateWhere).toHaveBeenCalled()
     expect(response.headers.get('location')).toBe('http://localhost:3000/?next=%2Fonboarding')
   })
 
   it('confirms email with the app-issued one-time verification token', async () => {
     authMocks.consumeEmailVerificationToken.mockResolvedValue('pending-user')
-    authMocks.updateUserById.mockResolvedValue({ error: null })
+    authMocks.getUser.mockResolvedValue({
+      data: { user: { id: 'pending-user', email: 'pending@example.com' } },
+      error: null,
+    })
+    const returning = vi.fn().mockResolvedValue([{ id: 'pending-user' }])
+    const where = vi.fn().mockReturnValue({ returning })
+    const set = vi.fn().mockReturnValue({ where })
+    authMocks.getAuthDatabase.mockReturnValue({ update: () => ({ set }) })
     const { GET } = await import('../src/app/auth/callback/route')
     const response = await GET(
       new NextRequest(`http://localhost:3000/auth/callback?verification_token=${'a'.repeat(43)}`),
     )
 
     expect(authMocks.consumeEmailVerificationToken).toHaveBeenCalledWith('a'.repeat(43))
-    expect(authMocks.updateUserById).toHaveBeenCalledWith('pending-user', { email_confirm: true })
-    expect(response.headers.get('location')).toBe('http://localhost:3000/?error=email-verified')
+    expect(set).toHaveBeenCalledWith(expect.objectContaining({ emailVerifiedAt: expect.any(Date) }))
+    expect(response.headers.get('location')).toBe('http://localhost:3000/profile?email-verified=1')
     expect(response.headers.get('set-cookie')).toContain('Max-Age=0')
-    expect(authMocks.createSupabaseServerClient).not.toHaveBeenCalled()
   })
 
   it('rejects a replayed or expired app-issued verification token', async () => {
@@ -528,7 +479,7 @@ describe('Supabase authentication', () => {
     expect(response.headers.get('location')).toBe(
       'http://localhost:3000/?error=email-confirmation-invalid',
     )
-    expect(authMocks.updateUserById).not.toHaveBeenCalled()
+    expect(authMocks.getAuthDatabase).not.toHaveBeenCalled()
   })
 
   it('returns a distinct error when Supabase rejects the confirmation code', async () => {
@@ -548,13 +499,21 @@ describe('Supabase authentication', () => {
     expect(authMocks.getUser).not.toHaveBeenCalled()
   })
 
-  it('signs out an unverified account without creating a profile', async () => {
+  it('allows an unconfirmed Supabase account through the auth callback', async () => {
     authMocks.exchangeCodeForSession.mockResolvedValue({ error: null })
     authMocks.getUser.mockResolvedValue({
       data: { user: { id: 'unverified-user', email: 'unverified@example.com' } },
       error: null,
     })
-    authMocks.signOut.mockResolvedValue({ error: null })
+    authMocks.getAuthDatabase.mockReturnValue({
+      select: () => ({
+        from: () => ({
+          where: () => ({
+            limit: async () => [{ onboardingDoneAt: null }],
+          }),
+        }),
+      }),
+    })
 
     const { GET } = await import('../src/app/auth/callback/route')
     const request = new NextRequest('http://localhost:3000/auth/callback?code=confirmation-code', {
@@ -563,11 +522,8 @@ describe('Supabase authentication', () => {
     const response = await GET(request)
 
     expect(response.status).toBe(307)
-    expect(response.headers.get('location')).toBe(
-      'http://localhost:3000/?error=email-confirmation-failed',
-    )
-    expect(authMocks.signOut).toHaveBeenCalledWith({ scope: 'local' })
-    expect(authMocks.getAuthDatabase).not.toHaveBeenCalled()
+    expect(response.headers.get('location')).toBe('http://localhost:3000/onboarding')
+    expect(authMocks.signOut).not.toHaveBeenCalled()
   })
 
   it('creates a pending profile and sends a new verified user to onboarding', async () => {

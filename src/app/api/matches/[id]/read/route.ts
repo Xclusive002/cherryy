@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { isSameOriginRequest } from '../../../../../server/auth/access'
 import {
-  getVerifiedChatUser,
+  getAuthenticatedUser,
   loadActiveMatch,
   lockMatchForMember,
 } from '../../../../../server/chat-access'
@@ -35,12 +35,9 @@ export async function POST(request: Request, context: RouteContext) {
     return NextResponse.json({ error: 'The delivery update is invalid.' }, { status: 400 })
   }
 
-  const user = await getVerifiedChatUser()
+  const user = await getAuthenticatedUser()
   if (!user) {
-    return NextResponse.json(
-      { error: 'Sign in with a verified email to update delivery.' },
-      { status: 401 },
-    )
+    return NextResponse.json({ error: 'Sign in to update delivery.' }, { status: 401 })
   }
   const conditions = [eq(messages.matchId, matchId.data), ne(messages.senderId, user.id)]
   if (parsed.data.messageIds?.length) {

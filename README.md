@@ -74,8 +74,8 @@ retain the participant-only RLS policies from `drizzle/0001_rls.sql`.
 
 Chat sending requires the Upstash Redis REST variables in `.env.local` and in
 Vercel. The per-user/per-match limit is 20 messages per minute. Links and phone
-numbers are blocked in each sender's first three messages in a chat. Offline
-recipients can receive a generic Resend notification after the response; email
+numbers are blocked in each sender's first three messages in a chat. Verified
+offline recipients can receive a generic Resend notification after the response; email
 does not include message text. Configure `RESEND_API_KEY` and `EMAIL_FROM` to
 enable delivery. Confirm migrations 0004 and 0005 and private Realtime
 authorization in the target Supabase project before testing with two signed-in
@@ -85,7 +85,7 @@ browsers.
 
 Before launch, verify each control in the deployed environment:
 
-- [ ] Signup creates a private pending profile and a short-lived onboarding pass. The [email callback](./src/app/auth/callback/route.ts) verifies email before access to the rest of the app; the [onboarding handler](./src/app/api/me/onboarding/route.ts) verifies date of birth on the server.
+- [ ] Signup creates a private pending profile and signs the user in immediately. Email verification is optional and is started from the profile page; the [onboarding handler](./src/app/api/me/onboarding/route.ts) verifies date of birth on the server before a profile can become active.
 - [ ] Reports are validated and rate-limited by the [report APIs](./src/app/api/reports/route.ts) and [chat report route](./src/app/api/matches/[id]/report/route.ts). Underage reports clear queued feed cards and close active conversations through [safety actions](./src/server/trust-safety-actions.ts), the [chat access check](./src/server/chat-access.ts), and [Realtime RLS migration 0005](./drizzle/0005_trust_safety_realtime.sql).
 - [ ] Blocks are available from the [profile block route](./src/app/api/users/[id]/block/route.ts) and [chat block route](./src/app/api/matches/[id]/block/route.ts); verify both feed directions and chat access stop immediately.
 - [ ] Admin access is server-checked against `ADMIN_EMAILS` by [admin access](./src/server/admin-access.ts) and the [admin page](<./src/app/(admin)/admin/page.tsx>). Report resolution, photo moderation, and account status changes write an `audit_log` row in the same transaction through the [admin API routes](./src/app/api/admin/).
@@ -95,7 +95,7 @@ Before launch, verify each control in the deployed environment:
 - [ ] Input schemas and limits are enforced at the relevant route boundaries; RLS is enabled by [migration 0001](./drizzle/0001_rls.sql), chat membership is scoped by [migration 0004](./drizzle/0004_chat_realtime.sql), and underage-review access is enforced by [migration 0005](./drizzle/0005_trust_safety_realtime.sql).
 - [ ] Scheduled jobs require the bearer secret in the [cron authorization helper](./src/server/cron/auth.ts); the [job implementations](./src/server/cron/jobs.ts) use resumable feed refresh, idempotent maintenance and cleanup, and bounded account deletion. New tables are RLS-enabled in [migration 0006](./drizzle/0006_new_the_initiative.sql), and [migration 0007](./drizzle/0007_living_roulette.sql) tracks report resolution for retention.
 
-Use the admin console at `/admin` only with a verified account listed in
+Use the admin console at `/admin` only with a signed-in account listed in
 `ADMIN_EMAILS`. Configure Upstash and the admin allowlist in Vercel before
 enabling the corresponding production flows.
 
@@ -129,10 +129,10 @@ requests are retried safely.
 ## Email and password auth
 
 1. In Supabase, open **Authentication → Providers → Email** and enable email
-   and password sign-in. Turn **Confirm email** on. Cherryy requires this so a
-   new account can start its private onboarding while remaining blocked from
-   the rest of the app until its email is verified. Disable the Google provider
-   if it is currently enabled.
+   and password sign-in. Turn **Confirm email** off so both new and existing
+   unconfirmed accounts can sign in. Cherryy confirms new Supabase Auth users
+   automatically but tracks optional purple-check verification separately on
+   the profile. Disable the Google provider if it is currently enabled.
 2. In **Authentication → URL Configuration**, set the Site URL to
    `https://www.cherryy.name.ng`. Add these Redirect URLs, replacing the
    preview pattern with your Vercel project/team:
@@ -145,17 +145,18 @@ requests are retried safely.
    `SUPABASE_SERVICE_ROLE_KEY`, and `DATABASE_URL` in `.env.local` and Vercel.
    Keep the service-role key server-only.
 4. In Resend, verify the sending domain and create an API key. Set
-   `RESEND_API_KEY` and `EMAIL_FROM` in `.env.local` and Vercel. Signup
-   confirmation is sent by Cherryy through Resend; no Supabase confirmation
-   email template or Supabase SMTP configuration is used.
+   `RESEND_API_KEY` and `EMAIL_FROM` in `.env.local` and Vercel to enable
+   optional verification emails from the profile page. Resend is not required
+   for signup, login, onboarding, or using Cherryy.
 
 After confirming the age gate, users create an account with an email address
-and password. Cherryy creates a pending profile and allows only the first
-onboarding step through a signed, seven-day cookie. Cherryy sends its own
-single-use, one-hour confirmation link through Resend and stores only a hash
-of its token. Unverified profiles remain private, and email verification is
-required before the rest of the app can be accessed. `/api/me` returns only
-the signed-in user's safe account and onboarding state.
+and password. Cherryy creates a pending profile, signs the user in, and sends
+them directly to onboarding. Completing onboarding and the server-side 18+
+check, not email verification, unlocks the app. A signed-in user can request
+an optional single-use, one-hour verification link from `/profile`; Resend
+stores only a hash of the token and a successful verification adds the purple
+check to the profile. `/api/me` returns the signed-in user's safe account and
+onboarding state, including their own `emailVerified` status.
 
 ```powershell
 pnpm db:generate

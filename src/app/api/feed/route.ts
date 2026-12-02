@@ -20,11 +20,8 @@ export async function GET(request: Request) {
   const supabase = await createSupabaseServerClient({ writable: true })
   const { data, error } = await supabase.auth.getUser()
   const user = data.user
-  if (error || !user || !user.email_confirmed_at) {
-    return NextResponse.json(
-      { error: 'Sign in with a verified email to view your feed.' },
-      { status: 401 },
-    )
+  if (error || !user) {
+    return NextResponse.json({ error: 'Sign in to view your feed.' }, { status: 401 })
   }
 
   const rateLimitResponse = await enforceRateLimit(
@@ -78,6 +75,7 @@ export async function GET(request: Request) {
   const rows = await db.execute<FeedProfileRow>(sql`
     SELECT p."id"::text AS "userId",
            p."display_name" AS "displayName",
+           (p."email_verified_at" IS NOT NULL) AS "emailVerified",
            p."date_of_birth"::text AS "dob",
            p."gender",
            p."bio",

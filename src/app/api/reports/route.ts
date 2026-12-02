@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { isSameOriginRequest } from '../../../server/auth/access'
 import { broadcastMatchEvent } from '../../../server/chat-realtime'
-import { getVerifiedChatUser } from '../../../server/chat-access'
+import { getAuthenticatedUser } from '../../../server/chat-access'
 import { getAuthDatabase } from '../../../server/db/auth-runtime'
 import { createSafetyReport } from '../../../server/trust-safety-actions'
 import { enforceRateLimit } from '../../../server/upstash-rate-limit'
@@ -35,9 +35,9 @@ export async function POST(request: Request) {
     )
   }
 
-  const user = await getVerifiedChatUser()
+  const user = await getAuthenticatedUser()
   if (!user) {
-    return NextResponse.json({ error: 'Sign in with a verified email to report.' }, { status: 401 })
+    return NextResponse.json({ error: 'Sign in to report.' }, { status: 401 })
   }
   if (parsed.data.targetId === user.id) {
     return NextResponse.json({ error: 'You cannot report yourself.' }, { status: 400 })

@@ -86,7 +86,9 @@ export async function rebuildUserFeed(env: Env, userId: string): Promise<void> {
 async function serializedCandidate(env: Env, candidateId: string, viewerId: string) {
   const row = await env.DB.prepare(
     `
-    SELECT p.user_id AS userId, p.display_name AS displayName, p.dob, p.gender, p.bio,
+    SELECT p.user_id AS userId, p.display_name AS displayName,
+           CASE WHEN u.email_verified = 1 THEN TRUE ELSE FALSE END AS emailVerified,
+           p.dob, p.gender, p.bio,
            p.country_code AS countryCode, co.name AS countryName, s.name AS stateName,
            c.name AS cityName, p.timezone, p.distance_unit AS distanceUnit
     FROM profiles p

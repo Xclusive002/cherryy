@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { redirect } from 'next/navigation'
 import MatchesList from '../../../components/matches-list'
-import { getVerifiedChatUser } from '../../../server/chat-access'
+import { getAuthenticatedUser } from '../../../server/chat-access'
 import { getAuthDatabase } from '../../../server/db/auth-runtime'
 import { profiles } from '../../../server/db/schema'
 
@@ -9,7 +9,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 export default async function MatchesPage() {
-  const user = await getVerifiedChatUser()
+  const user = await getAuthenticatedUser()
   if (!user) redirect('/?error=sign-in-required')
 
   const [profile] = await getAuthDatabase()

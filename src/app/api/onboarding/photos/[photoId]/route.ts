@@ -23,11 +23,8 @@ export async function GET(request: Request, context: RouteContext) {
   const supabase = await createSupabaseServerClient({ writable: true })
   const { data, error } = await supabase.auth.getUser()
   const user = data.user
-  if (error || !user || !user.email_confirmed_at) {
-    return NextResponse.json(
-      { error: 'Sign in with a verified email to view this photo.' },
-      { status: 401 },
-    )
+  if (error || !user) {
+    return NextResponse.json({ error: 'Sign in to view this photo.' }, { status: 401 })
   }
 
   const rows = await getAuthDatabase().execute<VisiblePhotoRow>(sql`
@@ -115,11 +112,8 @@ export async function DELETE(request: Request, context: RouteContext) {
   const supabase = await createSupabaseServerClient({ writable: true })
   const { data, error } = await supabase.auth.getUser()
   const user = data.user
-  if (error || !user || !user.email_confirmed_at) {
-    return NextResponse.json(
-      { error: 'Sign in with a verified email to remove photos.' },
-      { status: 401 },
-    )
+  if (error || !user) {
+    return NextResponse.json({ error: 'Sign in to remove photos.' }, { status: 401 })
   }
 
   const db = getAuthDatabase()

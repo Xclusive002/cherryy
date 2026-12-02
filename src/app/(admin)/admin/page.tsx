@@ -1,7 +1,7 @@
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import TrustSafetyConsole from '../../../components/trust-safety-console'
-import { getVerifiedIdentity, isAdminEmail } from '../../../server/admin-access'
+import { getAuthenticatedIdentity, isAdminEmail } from '../../../server/admin-access'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -12,7 +12,7 @@ export default async function AdminPage() {
     redirect('/?next=%2Fadmin')
   }
 
-  const identity = await getVerifiedIdentity()
+  const identity = await getAuthenticatedIdentity()
   if (!identity) redirect('/?error=sign-in-required')
   if (!isAdminEmail(identity.email)) redirect('/app?error=admin-access-required')
 

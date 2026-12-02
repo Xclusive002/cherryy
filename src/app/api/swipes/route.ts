@@ -44,11 +44,8 @@ export async function POST(request: Request) {
   const supabase = await createSupabaseServerClient({ writable: true })
   const { data: authData, error: authError } = await supabase.auth.getUser()
   const user = authData.user
-  if (authError || !user || !user.email_confirmed_at) {
-    return NextResponse.json(
-      { error: 'Sign in with a verified email to send a response.' },
-      { status: 401 },
-    )
+  if (authError || !user) {
+    return NextResponse.json({ error: 'Sign in to send a response.' }, { status: 401 })
   }
   if (targetId === user.id) {
     return NextResponse.json({ error: 'A user cannot swipe themselves.' }, { status: 400 })

@@ -1,15 +1,17 @@
 import { eq } from 'drizzle-orm'
 import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
+import { PENDING_SIGNUP_COOKIE } from '../../../server/auth/pending-signup'
 import { getAuthDatabase } from '../../../server/db/auth-runtime'
 import { profiles } from '../../../server/db/schema'
 import { createSupabaseServerClient } from '../../../server/supabase/server'
 import { enforceRateLimit } from '../../../server/upstash-rate-limit'
 
 export const runtime = 'nodejs'
-const callbackQuerySchema = z.object({
-  code: z.string().min(1).max(4096),
-})
+const callbackQuerySchema = z.union([
+  z.object({ code: z.string().min(1).max(4096) }),
+  z.object({ tokenHash: z.string().min(1).max(4096), type: z.literal('email') }),
+])
 
 function adminEmail(email: string | undefined): boolean {
   if (!email) return false
@@ -21,8 +23,22 @@ function adminEmail(email: string | undefined): boolean {
   ).has(email.toLowerCase())
 }
 
-function callbackRedirect(request: NextRequest, path: string): NextResponse {
-  return NextResponse.redirect(new URL(path, request.url))
+function callbackRedirect(
+  request: NextRequest,
+  path: string,
+  clearPendingSignup = false,
+): NextResponse {
+  const response = NextResponse.redirect(new URL(path, request.url))
+  if (clearPendingSignup) {
+    response.cookies.set(PENDING_SIGNUP_COOKIE, '', {
+      httpOnly: true,
+      maxAge: 0,
+      path: '/',
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+    })
+  }
+  return response
 }
 
 export async function GET(request: NextRequest) {
@@ -31,57 +47,56 @@ export async function GET(request: NextRequest) {
   ])
   if (rateLimitResponse) return rateLimitResponse
 
-  if (request.cookies.get('cherryy_age_confirmed')?.value !== '1') {
-    return callbackRedirect(request, '/?error=age-confirmation-required')
-  }
-
-  const providerError = request.nextUrl.searchParams.get('error')
-  if (providerError) {
-    return callbackRedirect(
-      request,
-      providerError === 'access_denied' ? '/?error=oauth-cancelled' : '/?error=oauth-provider',
-    )
-  }
-
-  if (!request.nextUrl.searchParams.has('code')) {
-    return callbackRedirect(request, '/?error=oauth-missing-code')
-  }
-
-  const hasCodeVerifier = request.cookies
-    .getAll()
-    .some(({ name }) => name.endsWith('-code-verifier'))
-  if (!hasCodeVerifier) {
-    return callbackRedirect(request, '/?error=oauth-verifier-missing')
-  }
-
-  const parsedQuery = callbackQuerySchema.safeParse({
-    code: request.nextUrl.searchParams.get('code'),
-  })
+  const code = request.nextUrl.searchParams.get('code')
+  const tokenHash = request.nextUrl.searchParams.get('token_hash')
+  const parsedQuery = callbackQuerySchema.safeParse(
+    code
+      ? { code }
+      : {
+          tokenHash,
+          type: request.nextUrl.searchParams.get('type'),
+        },
+  )
   if (!parsedQuery.success) {
-    return callbackRedirect(request, '/?error=oauth-callback')
+    return callbackRedirect(request, '/?error=email-confirmation-invalid')
+  }
+
+  if ('code' in parsedQuery.data) {
+    const hasCodeVerifier = request.cookies
+      .getAll()
+      .some(({ name }) => name.endsWith('-code-verifier'))
+    if (!hasCodeVerifier) {
+      return callbackRedirect(request, '/?error=email-verifier-missing')
+    }
   }
 
   const supabase = await createSupabaseServerClient({ writable: true })
-  const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(parsedQuery.data.code)
-  if (exchangeError) {
-    console.error('OAuth code exchange failed', {
-      code: exchangeError.code ?? 'unknown',
-      status: exchangeError.status ?? null,
+  const { error: verificationError } =
+    'code' in parsedQuery.data
+      ? await supabase.auth.exchangeCodeForSession(parsedQuery.data.code)
+      : await supabase.auth.verifyOtp({
+          token_hash: parsedQuery.data.tokenHash,
+          type: parsedQuery.data.type,
+        })
+  if (verificationError) {
+    console.error('Email confirmation failed', {
+      code: verificationError.code ?? 'unknown',
+      status: verificationError.status ?? null,
     })
-    return callbackRedirect(request, '/?error=oauth-exchange')
+    return callbackRedirect(request, '/?error=email-confirmation-failed')
   }
 
   const { data, error } = await supabase.auth.getUser()
   const user = data.user
   if (error || !user) {
-    return callbackRedirect(request, '/?error=oauth-session')
+    return callbackRedirect(request, '/?error=email-confirmation-failed')
   }
   if (!user.email_confirmed_at) {
     const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' })
     if (signOutError) {
       return callbackRedirect(request, '/?error=session-cleanup')
     }
-    return callbackRedirect(request, '/?error=email-unverified')
+    return callbackRedirect(request, '/?error=email-confirmation-failed')
   }
 
   const db = getAuthDatabase()
@@ -107,5 +122,7 @@ export async function GET(request: NextRequest) {
     : profile.onboardingDoneAt
       ? '/app'
       : '/onboarding'
-  return callbackRedirect(request, destination)
+  const ageConfirmed = request.cookies.get('cherryy_age_confirmed')?.value === '1'
+  const target = ageConfirmed ? destination : `/?next=${encodeURIComponent(destination)}`
+  return callbackRedirect(request, target, true)
 }

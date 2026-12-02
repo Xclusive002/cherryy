@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { protectedRedirect } from './server/auth/access'
+import { PENDING_SIGNUP_COOKIE, readPendingSignupUserId } from './server/auth/pending-signup'
 import { countryNoticeForCode } from './server/country-availability'
 
 function isAdminEmail(email: string | undefined): boolean {
@@ -42,6 +43,13 @@ export async function proxy(request: NextRequest) {
     })
     if (destination) return NextResponse.redirect(new URL(destination, request.url))
     if (pathname === '/') return NextResponse.next()
+  }
+
+  if (
+    pathname === '/onboarding' &&
+    readPendingSignupUserId(request.cookies.get(PENDING_SIGNUP_COOKIE)?.value)
+  ) {
+    return NextResponse.next()
   }
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL

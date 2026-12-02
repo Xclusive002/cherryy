@@ -1,10 +1,10 @@
 # Cherryy: repository instructions (Vercel edition)
 
-Cherryy is a global dating web app for adults (18+) who want casual connections and are upfront about it. Users sign in with Google, pick their own country, state and city anywhere in the world, and get matches from a tailored matchmaking engine. Hosted on Vercel with Supabase. The product name is spelled "Cherryy" (double y) everywhere in UI copy, metadata and emails.
+Cherryy is a global dating web app for adults (18+) who want casual connections and are upfront about it. Users create an account with email and password, pick their own country, state and city anywhere in the world, and get matches from a tailored matchmaking engine. Hosted on Vercel with Supabase. The product name is spelled "Cherryy" (double y) everywhere in UI copy, metadata and emails.
 
 ## Stack (do not swap without asking)
 - Next.js (latest stable, App Router) + React + TypeScript strict, deployed on Vercel. Node.js runtime for anything touching the database (no Edge runtime for DB code).
-- Supabase: Postgres with PostGIS (geo queries), Auth (Google provider), Realtime (chat), Storage (private photo bucket).
+- Supabase: Postgres with PostGIS (geo queries), Auth (email/password with email confirmation), Realtime (chat), Storage (private photo bucket).
 - ORM: Drizzle with the pooled connection string (`prepare: false` for the transaction pooler). Migrations in `/drizzle`, applied by CI, never during the Vercel build.
 - Rate limiting and short-lived cache: Upstash Redis (Vercel Marketplace) with `@upstash/ratelimit`.
 - Background work: Vercel Cron calling `/api/cron/*` (protected by `CRON_SECRET`) and `after()` from `next/server` for post-response work.

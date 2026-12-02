@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import type { CityChoice } from '../shared/location'
-import { hasAgeConfirmation, saveAgeConfirmation } from './age-confirmation'
+import { hasAgeConfirmation } from './age-confirmation'
 import { useAuth } from './AuthProvider'
 import { Button, DuotonePhoto, Field, IntentTape, Sheet, Toast } from './design/primitives'
 import LocationPicker from './LocationPicker'
@@ -27,32 +27,10 @@ const sampleProfiles = [
   },
 ]
 
-function GoogleMark() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 48 48" className="google-mark">
-      <path
-        fill="#4285F4"
-        d="M43.6 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h11a9.4 9.4 0 0 1-4.1 6.2v5.2h6.7c3.9-3.6 6-8.9 6-15.4Z"
-      />
-      <path
-        fill="#34A853"
-        d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.7-5.2c-1.8 1.2-4 1.9-6.8 1.9-5.2 0-9.6-3.5-11.2-8.2H5.9v5.4A20 20 0 0 0 24 44Z"
-      />
-      <path fill="#FBBC05" d="M12.8 27.6a12 12 0 0 1 0-7.2V15H5.9a20 20 0 0 0 0 17.9l6.9-5.3Z" />
-      <path
-        fill="#EA4335"
-        d="M24 12.2c3 0 5.7 1 7.8 3.1l5.9-5.9A19.7 19.7 0 0 0 24 4 20 20 0 0 0 5.9 15l6.9 5.4c1.6-4.8 6-8.2 11.2-8.2Z"
-      />
-    </svg>
-  )
-}
-
 export function LandingPage() {
   const { isLoading, user, profileComplete, error } = useAuth()
-  const [ageChecked, setAgeChecked] = useState(hasAgeConfirmation)
   const [profileIndex, setProfileIndex] = useState(0)
   const [sampleMessage, setSampleMessage] = useState('')
-  const [signingIn, setSigningIn] = useState(false)
   if (isLoading) return <p className="auth-loading">Checking your sign-in...</p>
   if (user) return <Navigate to={profileComplete ? '/app' : '/onboarding'} replace />
   const profile = sampleProfiles[profileIndex]
@@ -75,47 +53,9 @@ export function LandingPage() {
             Meet people who are upfront about what they want. Choose your city, set your intention,
             and see who feels right.
           </p>
-          <label className="cherry-age-confirmation">
-            <input
-              type="checkbox"
-              checked={ageChecked}
-              onChange={(event) => setAgeChecked(event.target.checked)}
-            />
-            <span>I’m 18 or older. Cherryy is for adults only.</span>
-          </label>
-          <button
-            className={`cherry-google-button ${ageChecked ? '' : 'is-disabled'}`}
-            type="button"
-            disabled={!ageChecked || signingIn}
-            onClick={() => {
-              if (!ageChecked) {
-                setSampleMessage('Confirm you’re 18 or older to continue.')
-                return
-              }
-              setSigningIn(true)
-              saveAgeConfirmation()
-              void fetch('/api/auth/google', {
-                method: 'POST',
-              })
-                .then(async (response) => {
-                  const body = (await response.json()) as { error?: string; url?: string }
-                  if (!response.ok || !body.url)
-                    throw new Error(body.error ?? 'Google sign-in could not be started.')
-                  window.location.assign(body.url)
-                })
-                .catch((reason: unknown) => {
-                  setSampleMessage(
-                    reason instanceof Error
-                      ? reason.message
-                      : 'Google sign-in could not be started.',
-                  )
-                })
-                .finally(() => setSigningIn(false))
-            }}
-          >
-            <GoogleMark />
-            <span>{signingIn ? 'Connecting to Google…' : 'Continue with Google'}</span>
-          </button>
+          <Link className="cherry-email-button" to="/">
+            Continue with email
+          </Link>
           <p className="cherry-privacy-note">Your date of birth stays private.</p>
         </div>
         <div className="cherry-landing-sample">

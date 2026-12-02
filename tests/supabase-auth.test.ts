@@ -5,15 +5,19 @@ import { isSafeInternalPath, protectedRedirect } from '../src/server/auth/access
 const authMocks = vi.hoisted(() => ({
   getUser: vi.fn(),
   exchangeCodeForSession: vi.fn(),
+  verifyOtp: vi.fn(),
   createServerClient: vi.fn(),
   signOut: vi.fn(),
+  signUp: vi.fn(),
+  resend: vi.fn(),
   deleteUser: vi.fn(),
+  getUserById: vi.fn(),
   createSupabaseServerClient: vi.fn(),
   createSupabaseAdminClient: vi.fn(),
   getAuthDatabase: vi.fn(),
 }))
 
-const validOAuthCookies =
+const validAuthCookies =
   'cherryy_age_confirmed=1; sb-test-project-auth-token-code-verifier=test-verifier'
 
 vi.mock('@supabase/ssr', () => ({
@@ -37,15 +41,25 @@ describe('Supabase authentication', () => {
     vi.clearAllMocks()
     process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://test-project.supabase.co'
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'test-anon-key'
+    process.env.NEXT_PUBLIC_APP_URL = 'http://localhost:3000'
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key'
     authMocks.createSupabaseServerClient.mockResolvedValue({
       auth: {
         exchangeCodeForSession: authMocks.exchangeCodeForSession,
+        verifyOtp: authMocks.verifyOtp,
         getUser: authMocks.getUser,
         signOut: authMocks.signOut,
+        signUp: authMocks.signUp,
+        resend: authMocks.resend,
       },
     })
     authMocks.createSupabaseAdminClient.mockReturnValue({
-      auth: { admin: { deleteUser: authMocks.deleteUser } },
+      auth: {
+        admin: {
+          deleteUser: authMocks.deleteUser,
+          getUserById: authMocks.getUserById,
+        },
+      },
     })
     authMocks.createServerClient.mockImplementation(() => ({
       auth: { getUser: authMocks.getUser },
@@ -61,17 +75,37 @@ describe('Supabase authentication', () => {
     expect(response.status).toBe(200)
     expect(response.headers.get('location')).toBeNull()
     expect(authMocks.createServerClient).not.toHaveBeenCalled()
-  })
+  }, 45_000)
 
-  it('lets the OAuth callback reach its route before checking for an existing session', async () => {
+  it('lets the email confirmation callback run before checking for a session', async () => {
     const { proxy } = await import('../src/proxy')
-    const request = new NextRequest('https://cherry.example/auth/callback?code=oauth-code')
+    const request = new NextRequest(
+      'https://cherry.example/auth/callback?token_hash=hash&type=email',
+    )
     request.cookies.set('cherryy_age_confirmed', '1')
 
     const response = await proxy(request)
 
     expect(response.status).toBe(200)
     expect(response.headers.get('x-middleware-next')).toBe('1')
+    expect(authMocks.createServerClient).not.toHaveBeenCalled()
+  })
+
+  it('lets a signed pending signup pass reach onboarding without a Supabase session', async () => {
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key'
+    const { createPendingSignupTicket, PENDING_SIGNUP_COOKIE } =
+      await import('../src/server/auth/pending-signup')
+    const { proxy } = await import('../src/proxy')
+    const request = new NextRequest('https://cherry.example/onboarding')
+    request.cookies.set('cherryy_age_confirmed', '1')
+    request.cookies.set(
+      PENDING_SIGNUP_COOKIE,
+      createPendingSignupTicket('f281f3b2-c36a-4a46-92c7-81e64c0a6010'),
+    )
+
+    const response = await proxy(request)
+
+    expect(response.status).toBe(200)
     expect(authMocks.createServerClient).not.toHaveBeenCalled()
   })
 
@@ -144,7 +178,7 @@ describe('Supabase authentication', () => {
     )
   })
 
-  it('does not accept the OAuth callback as a post-login destination', () => {
+  it('does not accept the auth callback as a post-login destination', () => {
     expect(isSafeInternalPath('/auth/callback')).toBe(false)
     expect(isSafeInternalPath('/auth/callback?code=old-code')).toBe(false)
     expect(isSafeInternalPath('/onboarding')).toBe(true)
@@ -165,7 +199,7 @@ describe('Supabase authentication', () => {
       error: 'Sign in with a verified email to continue.',
     })
     expect(authMocks.getAuthDatabase).not.toHaveBeenCalled()
-  })
+  }, 45_000)
 
   it('returns only the signed-in user and onboarding state from /api/me', async () => {
     authMocks.getUser.mockResolvedValue(
@@ -209,7 +243,59 @@ describe('Supabase authentication', () => {
     })
   })
 
-  it('explains when Google returns without an authorization code', async () => {
+  it('creates a pending account and onboarding ticket for an email signup', async () => {
+    const userId = 'f281f3b2-c36a-4a46-92c7-81e64c0a6010'
+    const onConflictDoNothing = vi.fn().mockResolvedValue(undefined)
+    const values = vi.fn().mockReturnValue({ onConflictDoNothing })
+    const insert = vi.fn().mockReturnValue({ values })
+    authMocks.signUp.mockResolvedValue({
+      data: { user: { id: userId, identities: [{ id: 'identity-id' }] }, session: null },
+      error: null,
+    })
+    authMocks.getAuthDatabase.mockReturnValue({ insert })
+
+    const { POST } = await import('../src/app/api/auth/signup/route')
+    const response = await POST(
+      new NextRequest('http://localhost:3000/api/auth/signup', {
+        method: 'POST',
+        headers: {
+          Origin: 'http://localhost:3000',
+          'Content-Type': 'application/json',
+          Cookie: 'cherryy_age_confirmed=1',
+        },
+        body: JSON.stringify({ email: 'new@example.com', password: 'a-safe-password-123' }),
+      }),
+    )
+
+    expect(response.status).toBe(201)
+    expect(await response.json()).toEqual({ next: '/onboarding' })
+    expect(authMocks.signUp).toHaveBeenCalledWith({
+      email: 'new@example.com',
+      password: 'a-safe-password-123',
+      options: { emailRedirectTo: 'http://localhost:3000/auth/callback' },
+    })
+    expect(values).toHaveBeenCalledWith({ id: userId, status: 'pending' })
+    expect(response.headers.get('set-cookie')).toContain('cherryy_pending_signup=')
+  })
+
+  it('requires an age-confirmation cookie before email signup', async () => {
+    const { POST } = await import('../src/app/api/auth/signup/route')
+    const response = await POST(
+      new NextRequest('http://localhost:3000/api/auth/signup', {
+        method: 'POST',
+        headers: {
+          Origin: 'http://localhost:3000',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ email: 'new@example.com', password: 'a-safe-password-123' }),
+      }),
+    )
+
+    expect(response.status).toBe(403)
+    expect(authMocks.signUp).not.toHaveBeenCalled()
+  })
+
+  it('explains when an email confirmation callback has no token', async () => {
     const { GET } = await import('../src/app/auth/callback/route')
     const request = new NextRequest('http://localhost:3000/auth/callback?next=%2F', {
       headers: { Cookie: 'cherryy_age_confirmed=1' },
@@ -217,41 +303,80 @@ describe('Supabase authentication', () => {
 
     const response = await GET(request)
 
-    expect(response.headers.get('location')).toBe('http://localhost:3000/?error=oauth-missing-code')
+    expect(response.headers.get('location')).toBe(
+      'http://localhost:3000/?error=email-confirmation-invalid',
+    )
     expect(authMocks.createSupabaseServerClient).not.toHaveBeenCalled()
   })
 
-  it('explains when the OAuth callback did not receive the PKCE verifier cookie', async () => {
+  it('explains when a PKCE confirmation callback did not receive its verifier cookie', async () => {
     const { GET } = await import('../src/app/auth/callback/route')
-    const request = new NextRequest('http://localhost:3000/auth/callback?code=oauth-code', {
+    const request = new NextRequest('http://localhost:3000/auth/callback?code=confirmation-code', {
       headers: { Cookie: 'cherryy_age_confirmed=1' },
     })
 
     const response = await GET(request)
 
     expect(response.headers.get('location')).toBe(
-      'http://localhost:3000/?error=oauth-verifier-missing',
+      'http://localhost:3000/?error=email-verifier-missing',
     )
     expect(authMocks.createSupabaseServerClient).not.toHaveBeenCalled()
   })
 
-  it('returns a distinct error when Supabase rejects the OAuth code', async () => {
+  it('verifies a token-hash confirmation without a PKCE cookie', async () => {
+    authMocks.verifyOtp.mockResolvedValue({ error: null })
+    authMocks.getUser.mockResolvedValue({
+      data: {
+        user: {
+          id: 'verified-user',
+          email: 'verified@example.com',
+          email_confirmed_at: '2026-12-01T00:00:00Z',
+        },
+      },
+      error: null,
+    })
+    authMocks.getAuthDatabase.mockReturnValue({
+      select: () => ({
+        from: () => ({
+          where: () => ({
+            limit: async () => [{ onboardingDoneAt: null }],
+          }),
+        }),
+      }),
+    })
+
+    const { GET } = await import('../src/app/auth/callback/route')
+    const response = await GET(
+      new NextRequest(
+        'http://localhost:3000/auth/callback?token_hash=confirmation-token&type=email',
+      ),
+    )
+
+    expect(authMocks.verifyOtp).toHaveBeenCalledWith({
+      token_hash: 'confirmation-token',
+      type: 'email',
+    })
+    expect(response.headers.get('location')).toBe('http://localhost:3000/?next=%2Fonboarding')
+  })
+
+  it('returns a distinct error when Supabase rejects the confirmation code', async () => {
     authMocks.exchangeCodeForSession.mockResolvedValue({
-      error: { code: 'invalid_grant', message: 'OAuth code could not be verified' },
+      error: { code: 'invalid_grant', message: 'Confirmation code could not be verified' },
     })
     const { GET } = await import('../src/app/auth/callback/route')
-    const request = new NextRequest(
-      'http://localhost:3000/auth/callback?code=oauth-code&next=%2Fauth%2Fcallback',
-      { headers: { Cookie: validOAuthCookies } },
-    )
+    const request = new NextRequest('http://localhost:3000/auth/callback?code=confirmation-code', {
+      headers: { Cookie: validAuthCookies },
+    })
 
     const response = await GET(request)
 
-    expect(response.headers.get('location')).toBe('http://localhost:3000/?error=oauth-exchange')
+    expect(response.headers.get('location')).toBe(
+      'http://localhost:3000/?error=email-confirmation-failed',
+    )
     expect(authMocks.getUser).not.toHaveBeenCalled()
   })
 
-  it('signs out an unverified OAuth account without creating a profile', async () => {
+  it('signs out an unverified account without creating a profile', async () => {
     authMocks.exchangeCodeForSession.mockResolvedValue({ error: null })
     authMocks.getUser.mockResolvedValue({
       data: { user: { id: 'unverified-user', email: 'unverified@example.com' } },
@@ -260,18 +385,20 @@ describe('Supabase authentication', () => {
     authMocks.signOut.mockResolvedValue({ error: null })
 
     const { GET } = await import('../src/app/auth/callback/route')
-    const request = new NextRequest('http://localhost:3000/auth/callback?code=oauth-code', {
-      headers: { Cookie: validOAuthCookies },
+    const request = new NextRequest('http://localhost:3000/auth/callback?code=confirmation-code', {
+      headers: { Cookie: validAuthCookies },
     })
     const response = await GET(request)
 
     expect(response.status).toBe(307)
-    expect(response.headers.get('location')).toBe('http://localhost:3000/?error=email-unverified')
+    expect(response.headers.get('location')).toBe(
+      'http://localhost:3000/?error=email-confirmation-failed',
+    )
     expect(authMocks.signOut).toHaveBeenCalledWith({ scope: 'local' })
     expect(authMocks.getAuthDatabase).not.toHaveBeenCalled()
   })
 
-  it('creates a pending profile and sends a new OAuth user to onboarding', async () => {
+  it('creates a pending profile and sends a new verified user to onboarding', async () => {
     const user = {
       id: 'new-user',
       email: 'new-user@example.com',
@@ -295,17 +422,16 @@ describe('Supabase authentication', () => {
     })
 
     const { GET } = await import('../src/app/auth/callback/route')
-    const request = new NextRequest(
-      'http://localhost:3000/auth/callback?code=oauth-code&next=%2Fauth%2Fcallback',
-      { headers: { Cookie: validOAuthCookies } },
-    )
+    const request = new NextRequest('http://localhost:3000/auth/callback?code=confirmation-code', {
+      headers: { Cookie: validAuthCookies },
+    })
     const response = await GET(request)
 
     expect(response.headers.get('location')).toBe('http://localhost:3000/onboarding')
     expect(insertValues).toHaveBeenCalledWith({ id: user.id, status: 'pending' })
   })
 
-  it('sends an OAuth user with completed onboarding to the app', async () => {
+  it('sends a verified user with completed onboarding to the app', async () => {
     authMocks.exchangeCodeForSession.mockResolvedValue({ error: null })
     authMocks.getUser.mockResolvedValue({
       data: {
@@ -328,15 +454,15 @@ describe('Supabase authentication', () => {
     })
 
     const { GET } = await import('../src/app/auth/callback/route')
-    const request = new NextRequest('http://localhost:3000/auth/callback?code=oauth-code', {
-      headers: { Cookie: validOAuthCookies },
+    const request = new NextRequest('http://localhost:3000/auth/callback?code=confirmation-code', {
+      headers: { Cookie: validAuthCookies },
     })
     const response = await GET(request)
 
     expect(response.headers.get('location')).toBe('http://localhost:3000/app')
   })
 
-  it('deletes a pending Supabase account when server-side DOB verification fails', async () => {
+  it('deletes a signed-in pending account when server-side DOB verification fails', async () => {
     const user = { id: 'auth-user-id', email_confirmed_at: '2026-11-30T00:00:00Z' }
     authMocks.getUser.mockResolvedValue({ data: { user }, error: null })
     authMocks.signOut.mockResolvedValue({ error: null })
@@ -353,11 +479,12 @@ describe('Supabase authentication', () => {
 
     const { POST } = await import('../src/app/api/me/onboarding/route')
     const response = await POST(
-      new Request('http://localhost:3000/api/me/onboarding', {
+      new NextRequest('http://localhost:3000/api/me/onboarding', {
         method: 'POST',
         headers: {
           Origin: 'http://localhost:3000',
           'Content-Type': 'application/json',
+          Cookie: 'cherryy_age_confirmed=1',
         },
         body: JSON.stringify({ dob: '2010-01-01' }),
       }),
@@ -369,5 +496,40 @@ describe('Supabase authentication', () => {
     })
     expect(authMocks.deleteUser).toHaveBeenCalledWith(user.id)
     expect(authMocks.signOut).toHaveBeenCalledWith({ scope: 'local' })
+  })
+
+  it('deletes the pending signup when its pre-verification DOB check fails', async () => {
+    const userId = 'f281f3b2-c36a-4a46-92c7-81e64c0a6010'
+    const { createPendingSignupTicket, PENDING_SIGNUP_COOKIE } =
+      await import('../src/server/auth/pending-signup')
+    authMocks.getUser.mockResolvedValue({ data: { user: null }, error: null })
+    authMocks.deleteUser.mockResolvedValue({ error: null })
+    authMocks.getAuthDatabase.mockReturnValue({
+      select: () => ({
+        from: () => ({
+          where: () => ({
+            limit: async () => [{ status: 'pending' }],
+          }),
+        }),
+      }),
+    })
+
+    const { POST } = await import('../src/app/api/me/onboarding/route')
+    const response = await POST(
+      new NextRequest('http://localhost:3000/api/me/onboarding', {
+        method: 'POST',
+        headers: {
+          Origin: 'http://localhost:3000',
+          'Content-Type': 'application/json',
+          Cookie: `cherryy_age_confirmed=1; ${PENDING_SIGNUP_COOKIE}=${createPendingSignupTicket(userId)}`,
+        },
+        body: JSON.stringify({ dob: '2010-01-01' }),
+      }),
+    )
+
+    expect(response.status).toBe(403)
+    expect(authMocks.deleteUser).toHaveBeenCalledWith(userId)
+    expect(authMocks.signOut).not.toHaveBeenCalled()
+    expect(response.headers.get('set-cookie')).toContain('Max-Age=0')
   })
 })

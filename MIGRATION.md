@@ -5,7 +5,7 @@
 The project is being moved from Cloudflare Workers/Vite to Next.js on Vercel,
 with Supabase and Upstash as managed services. The Next.js shell, home page,
 health route, environment validation, Postgres schema, service adapters, and
-Supabase Google sign-in with age checks, private photo uploads, signed photo
+Supabase email/password sign-in with age checks, private photo uploads, signed photo
 delivery, PostGIS candidate retrieval, transactional swipes, and the native
 Supabase Realtime chat flow are in place. This is not a production-ready
 cutover: remaining authorization policies, data transfer, full database
@@ -56,10 +56,12 @@ approved.
 
 ## Risks and cutover requirements
 
-1. **Authentication:** Supabase Auth Google sign-in, verified-email checks,
-   onboarding DOB enforcement, and local/global sign-out are implemented.
-   Configure the provider and redirect URLs, then verify end-to-end in each
-   deployment environment and expire D1-era sessions deliberately.
+1. **Authentication:** Supabase Auth email/password signup, pre-verification
+   private onboarding, verified-email access checks, server-side DOB
+   enforcement, and local/global sign-out are implemented. Enable email
+   confirmation and configure the confirmation template and redirect URLs,
+   then verify end-to-end in each deployment environment and expire D1-era
+   sessions deliberately.
 2. **Authorization:** default-deny RLS is enabled. The only browser table policy currently
    allows participants to read active, unblocked match messages. Complete and
    test server-side authorization for remaining features; the service-role key

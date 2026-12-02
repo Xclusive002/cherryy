@@ -13,13 +13,26 @@ step is required.
    - The transaction pooler URL (port `6543`) for Vercel's `DATABASE_URL`.
    - The direct connection URL for GitHub's `SUPABASE_DIRECT_URL` secret.
      This URL is used only by the deployment workflow to apply migrations.
-3. Configure Google under **Authentication → Providers → Google**.
+3. Under **Authentication → Providers → Email**, enable email/password auth
+   and turn **Confirm email** on. Cherryy lets new accounts start private
+   onboarding before confirmation, but blocks all other app access until the
+   email is verified. Disable the Google provider if it is currently enabled.
 4. In **Authentication → URL Configuration**, set the Site URL to
    `https://www.cherryy.name.ng`. Add these Redirect URLs:
    - `http://localhost:3000/auth/callback`
-   - `https://YOUR_PROJECT.vercel.app/auth/callback`
+   - `https://*-YOUR_TEAM.vercel.app/auth/callback`
    - `https://www.cherryy.name.ng/auth/callback`
-5. Keep the `photos` Storage bucket private. The migration creates/configures
+5. In **Authentication → Email Templates → Confirm signup**, set the
+   confirmation link to:
+
+   ```html
+   <a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&amp;type=email">Verify email</a>
+   ```
+
+   This lets the link establish a session even when opened on a different
+   device. The app supplies `/auth/callback` as the redirect URL.
+
+6. Keep the `photos` Storage bucket private. The migration creates/configures
    this bucket; verify it is private in **Storage → Buckets** after the first
    deployment.
 
@@ -81,20 +94,19 @@ pnpm dlx vercel@latest env pull .env.local --environment=development
 
 Keep `.env.local` private and never commit it.
 
-## 5. Configure OAuth and operational settings
+## 5. Configure email auth and operational settings
 
-1. In Google Cloud, create a Web OAuth client and set its authorized redirect
-   URI to `https://YOUR_PROJECT_REF.supabase.co/auth/v1/callback`.
-2. Publish the OAuth consent screen when ready. Add the client ID and secret to
-   the Supabase Google provider.
-3. Set a random `CRON_SECRET` of at least 32 characters in Vercel Production.
+1. Set `NEXT_PUBLIC_APP_URL` to `https://www.cherryy.name.ng` in Vercel
+   Production and `http://localhost:3000` for local development. Keep the
+   Supabase email provider enabled and **Confirm email** on.
+2. Set a random `CRON_SECRET` of at least 32 characters in Vercel Production.
    Confirm the cron routes in **Settings → Cron Jobs** after deployment.
    Hobby schedules can run once per day; Pro supports schedules down to every
    minute. Feed queues also top up on demand.
-4. Configure Vercel Firewall rate limits for `/api/auth/*` and `/api/geo/*`,
+3. Configure Vercel Firewall rate limits for `/api/auth/*` and `/api/geo/*`,
    review log retention, and enable Analytics/Speed Insights only after the
    privacy notice is ready.
-5. Review `BLOCKED_COUNTRIES` and its notices with legal counsel before using
+4. Review `BLOCKED_COUNTRIES` and its notices with legal counsel before using
    country restrictions.
 
 ## 6. Smoke test and rollback
@@ -104,19 +116,15 @@ approved test photo:
 
 ```powershell
 $base = "https://YOUR_CUSTOM_DOMAIN"
-$supabase = "https://YOUR_PROJECT_REF.supabase.co"
-$anonKey = Read-Host "Supabase anon key"
 $photoUrl = Read-Host "One-hour signed URL for an approved photo"
 .\scripts\smoke-test.ps1 `
   -BaseUrl $base `
-  -SupabaseUrl $supabase `
-  -SupabaseAnonKey $anonKey `
   -PhotoSignedUrl $photoUrl
-Remove-Variable anonKey, photoUrl
+Remove-Variable photoUrl
 ```
 
-The script checks health, Google OAuth redirect initiation, signed-photo
-fetching, and cron authentication rejection.
+The script checks health, that the email signup endpoint validates its input,
+signed-photo fetching, and cron authentication rejection.
 
 To roll back application code, select the last known-good deployment in
 **Vercel → Deployments** and choose **Instant Rollback**. This does not reverse

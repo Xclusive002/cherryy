@@ -175,12 +175,12 @@ describe('trust and safety authorization', () => {
 })
 
 describe('reusable rate limiting', () => {
-  it('limits repeated auth requests by network identity', async () => {
+  it('limits repeated signup requests by network identity', async () => {
     const env = createEnv()
     let lastStatus = 0
     for (let attempt = 0; attempt < 13; attempt += 1) {
       const response = await app.request(
-        'https://cherry.example/api/auth/google',
+        'https://cherry.example/api/auth/signup',
         { headers: { 'cf-connecting-ip': '192.0.2.1' } },
         env,
       )

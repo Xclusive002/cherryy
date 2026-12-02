@@ -367,8 +367,6 @@ export interface Env {
   REALTIME: RealtimeRoomProvider
   CHERRY_JOBS: Queue
   SUPABASE: SupabaseClient
-  GOOGLE_CLIENT_ID?: string
-  GOOGLE_CLIENT_SECRET?: string
   SESSION_SECRET?: string
   APP_URL?: string
   ADMIN_EMAILS?: string
@@ -404,8 +402,6 @@ export function getEnv(): Env {
     REALTIME: new SupabaseRealtimeRooms(supabase),
     CHERRY_JOBS: new SupabaseQueueAdapter(pgClient),
     SUPABASE: supabase,
-    GOOGLE_CLIENT_ID: config.GOOGLE_CLIENT_ID,
-    GOOGLE_CLIENT_SECRET: config.GOOGLE_CLIENT_SECRET,
     SESSION_SECRET: config.SESSION_SECRET,
     APP_URL: config.NEXT_PUBLIC_APP_URL,
     ADMIN_EMAILS: config.ADMIN_EMAILS,

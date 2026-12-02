@@ -6,7 +6,7 @@ consent-forward. See the [Cherry design skill](./.github/skills/cherry-design/SK
 
 ## Current status
 
-The Next.js/Vercel migration is in progress. The App Router shell, Google sign-in,
+The Next.js/Vercel migration is in progress. The App Router shell, email/password sign-in,
 age checks, private photo uploads, signed photo delivery, PostGIS feed retrieval,
 transactional swipes, and the native Realtime chat flow are available. Remaining
 legacy API authorization, the full feature UI, and live deployment verification
@@ -85,7 +85,7 @@ browsers.
 
 Before launch, verify each control in the deployed environment:
 
-- [ ] First profile creation follows a verified Google email in the [OAuth callback](./src/app/auth/callback/route.ts); onboarding verifies date of birth on the server in the [onboarding handler](./src/app/api/me/onboarding/route.ts).
+- [ ] Signup creates a private pending profile and a short-lived onboarding pass. The [email callback](./src/app/auth/callback/route.ts) verifies email before access to the rest of the app; the [onboarding handler](./src/app/api/me/onboarding/route.ts) verifies date of birth on the server.
 - [ ] Reports are validated and rate-limited by the [report APIs](./src/app/api/reports/route.ts) and [chat report route](./src/app/api/matches/[id]/report/route.ts). Underage reports clear queued feed cards and close active conversations through [safety actions](./src/server/trust-safety-actions.ts), the [chat access check](./src/server/chat-access.ts), and [Realtime RLS migration 0005](./drizzle/0005_trust_safety_realtime.sql).
 - [ ] Blocks are available from the [profile block route](./src/app/api/users/[id]/block/route.ts) and [chat block route](./src/app/api/matches/[id]/block/route.ts); verify both feed directions and chat access stop immediately.
 - [ ] Admin access is server-checked against `ADMIN_EMAILS` by [admin access](./src/server/admin-access.ts) and the [admin page](<./src/app/(admin)/admin/page.tsx>). Report resolution, photo moderation, and account status changes write an `audit_log` row in the same transaction through the [admin API routes](./src/app/api/admin/).
@@ -126,33 +126,41 @@ Each route returns aggregate job counts and logs only the job name and counts;
 the feed refresh uses a persisted cursor and bounded batches, while deletion
 requests are retried safely.
 
-## Google sign-in setup
+## Email and password auth
 
-1. In Google Cloud Console, create an OAuth client ID with application type
-   **Web application**. Add `http://localhost:3000` and your production origin
-   (for example, `https://cherryy.com`) as Authorized JavaScript origins.
-2. Set the Google client's Authorized redirect URI to the Supabase callback
-   URL exactly:
-   `https://<project-ref>.supabase.co/auth/v1/callback`.
-3. In Supabase, open **Authentication → Providers → Google**. Enable Google
-   and enter the Google client ID and client secret.
-4. In Supabase **Authentication → URL Configuration**, set the Site URL to
-   `https://www.cherryy.name.ng`.
-5. Add these Redirect URLs, replacing the example domains with the actual
-   Vercel project/team and production host:
+1. In Supabase, open **Authentication → Providers → Email** and enable email
+   and password sign-in. Turn **Confirm email** on. Cherryy requires this so a
+   new account can start its private onboarding while remaining blocked from
+   the rest of the app until its email is verified. Disable the Google provider
+   if it is currently enabled.
+2. In **Authentication → URL Configuration**, set the Site URL to
+   `https://www.cherryy.name.ng`. Add these Redirect URLs, replacing the
+   preview pattern with your Vercel project/team:
    - `http://localhost:3000/auth/callback`
-   - `https://*-<vercel-team>.vercel.app/**`
+   - `https://*-<vercel-team>.vercel.app/auth/callback`
    - `https://www.cherryy.name.ng/auth/callback`
-6. Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
-   `SUPABASE_SERVICE_ROLE_KEY`, and `DATABASE_URL` in `.env.local`; set the
-   same values in the Vercel Production environment. Keep the service-role
-   key server-only.
+3. In **Authentication → Email Templates → Confirm signup**, use a direct
+   token-hash link so confirmation also works if the email opens on another
+   device:
 
-After confirming the age gate, use **Continue with Google**. Supabase returns
-to `/auth/callback`; that handler verifies the account email and provisions a
-pending profile. The server verifies date of birth during onboarding before
-accepting the account. `/api/me` returns only the signed-in user's safe account
-and onboarding state.
+   ```html
+   <h2>Confirm your email</h2>
+   <p>Verify your email to finish setting up your Cherryy account.</p>
+   <p><a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&amp;type=email">Verify email</a></p>
+   ```
+
+4. Set `NEXT_PUBLIC_APP_URL` to `http://localhost:3000` locally and
+   `https://www.cherryy.name.ng` in Vercel. Set
+   `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
+   `SUPABASE_SERVICE_ROLE_KEY`, and `DATABASE_URL` in `.env.local` and Vercel.
+   Keep the service-role key server-only.
+
+After confirming the age gate, users create an account with an email address
+and password. Cherryy creates a pending profile and allows only the first
+onboarding step through a signed, seven-day cookie. Supabase sends a
+confirmation link; unverified profiles remain private, and email verification
+is required before the rest of the app can be accessed. `/api/me` returns only
+the signed-in user's safe account and onboarding state.
 
 ```powershell
 pnpm db:generate

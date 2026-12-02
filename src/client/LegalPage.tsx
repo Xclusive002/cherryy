@@ -46,7 +46,7 @@ export default function LegalPage({ kind }: { kind: LegalPageKind }) {
           <>
             <h2>What we store</h2>
             <p>
-              Your account keeps your Google sign-in identifier and email, your profile and
+              Your account keeps your email address and a securely stored password, your profile and
               preferences, your photos, and your conversations with matches. Your date of birth is
               checked to confirm you are an adult. Other members see your age, not your date of
               birth.

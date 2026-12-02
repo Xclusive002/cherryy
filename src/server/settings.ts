@@ -90,7 +90,7 @@ settingsRoutes.get('/privacy', (context) =>
   context.json({
     title: 'What Cherryy stores',
     items: [
-      'Your account uses your Google sign-in identifier and email address.',
+      'Your account uses your email address and a securely stored password.',
       'Your profile includes your display name, age derived from your private date of birth, photos, bio and preferences.',
       'Your selected city and coordinates rounded to about a kilometre are used for discovery. Precise browser coordinates are not stored.',
       'Your messages are stored so you and your match can read the conversation.',

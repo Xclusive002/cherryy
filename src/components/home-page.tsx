@@ -2,32 +2,97 @@
 
 import Image from 'next/image'
 import Link from 'next/link'
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import { createSupabaseBrowserClient } from '../server/supabase/browser'
 
 interface HomePageContentProps {
   initialError?: string
+  initialMode?: 'signup' | 'signin'
   countryNotice?: string | null
 }
 
-export default function HomePageContent({ initialError, countryNotice }: HomePageContentProps) {
-  const [error, setError] = useState(countryNotice ?? initialError ?? '')
-  const [isSigningIn, setIsSigningIn] = useState(false)
+export default function HomePageContent({
+  initialError,
+  initialMode = 'signup',
+  countryNotice,
+}: HomePageContentProps) {
+  const [error, setError] = useState(initialError ?? '')
+  const [notice, setNotice] = useState('')
+  const [mode, setMode] = useState<'signup' | 'signin'>(initialMode)
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isResending, setIsResending] = useState(false)
+  const [showResend, setShowResend] = useState(false)
   const [showOriginalPhoto, setShowOriginalPhoto] = useState(false)
 
-  async function signInWithGoogle() {
+  async function submitAuthForm(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
     setError('')
-    setIsSigningIn(true)
+    setNotice('')
+    setShowResend(false)
+    setIsSubmitting(true)
+
     try {
-      const callback = new URL('/auth/callback', window.location.origin)
-      const { error: signInError } = await createSupabaseBrowserClient().auth.signInWithOAuth({
-        provider: 'google',
-        options: { redirectTo: callback.toString() },
+      if (mode === 'signup') {
+        const response = await fetch('/api/auth/signup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password }),
+        })
+        const result = (await response.json()) as {
+          error?: string
+          message?: string
+          next?: string
+        }
+        if (!response.ok) throw new Error(result.error ?? 'Your account could not be created.')
+        if (result.next) {
+          window.location.assign(result.next)
+          return
+        }
+        setNotice(result.message ?? 'Check your email for a confirmation link.')
+        return
+      }
+
+      const { error: signInError } = await createSupabaseBrowserClient().auth.signInWithPassword({
+        email,
+        password,
       })
-      if (signInError) throw signInError
+      if (signInError) {
+        if (signInError.code === 'email_not_confirmed') {
+          setShowResend(true)
+          throw new Error('Verify your email before signing in. We can send another link.')
+        }
+        throw new Error('That email and password combination did not work.')
+      }
+      window.location.assign('/app')
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Google sign-in could not be started.')
-      setIsSigningIn(false)
+      setError(reason instanceof Error ? reason.message : 'Your account could not be opened.')
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  async function resendVerification() {
+    setError('')
+    setNotice('')
+    setIsResending(true)
+    try {
+      const response = await fetch('/api/auth/resend-verification', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      })
+      const result = (await response.json()) as { error?: string; message?: string }
+      if (!response.ok) throw new Error(result.error ?? 'The verification email could not be sent.')
+      setNotice(result.message ?? 'If this address is pending, a verification link is on its way.')
+      setShowResend(false)
+    } catch (reason) {
+      setError(
+        reason instanceof Error ? reason.message : 'The verification email could not be sent.',
+      )
+    } finally {
+      setIsResending(false)
     }
   }
 
@@ -46,23 +111,105 @@ export default function HomePageContent({ initialError, countryNotice }: HomePag
           <h1 id="home-title">Casual, with the good kind of clarity.</h1>
           <p>
             Meet adults who are upfront about what they want. Start with a city and see who feels
-            right.
+            right. Your profile stays private while you set it up.
           </p>
-          <button
-            className="home-action google-action"
-            type="button"
-            disabled={isSigningIn || Boolean(countryNotice)}
-            onClick={() => void signInWithGoogle()}
-          >
-            {isSigningIn ? 'Connecting to Google…' : 'Continue with Google'}
-          </button>
+          <section aria-label="Create or access your account" className="home-auth">
+            <div aria-label="Account options" className="auth-mode-switch" role="group">
+              <button
+                aria-pressed={mode === 'signup'}
+                className={mode === 'signup' ? 'is-selected' : ''}
+                onClick={() => {
+                  setMode('signup')
+                  setError('')
+                  setNotice('')
+                  setShowResend(false)
+                }}
+                type="button"
+              >
+                Create account
+              </button>
+              <button
+                aria-pressed={mode === 'signin'}
+                className={mode === 'signin' ? 'is-selected' : ''}
+                onClick={() => {
+                  setMode('signin')
+                  setError('')
+                  setNotice('')
+                  setShowResend(false)
+                }}
+                type="button"
+              >
+                Sign in
+              </button>
+            </div>
+            <form className="home-auth-form" onSubmit={(event) => void submitAuthForm(event)}>
+              <label htmlFor="account-email">Email address</label>
+              <input
+                autoComplete="email"
+                id="account-email"
+                name="email"
+                onChange={(event) => setEmail(event.target.value)}
+                required
+                type="email"
+                value={email}
+              />
+              <label htmlFor="account-password">Password</label>
+              <input
+                autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                id="account-password"
+                minLength={mode === 'signup' ? 10 : undefined}
+                name="password"
+                maxLength={72}
+                onChange={(event) => setPassword(event.target.value)}
+                required
+                type="password"
+                value={password}
+              />
+              {mode === 'signup' && (
+                <p className="auth-password-hint">Use at least 10 characters.</p>
+              )}
+              <button
+                className="home-action auth-submit"
+                disabled={isSubmitting || Boolean(countryNotice)}
+                type="submit"
+              >
+                {isSubmitting
+                  ? mode === 'signup'
+                    ? 'Creating your account…'
+                    : 'Signing you in…'
+                  : mode === 'signup'
+                    ? 'Continue to onboarding'
+                    : 'Sign in'}
+              </button>
+              {showResend && (
+                <button
+                  className="auth-resend"
+                  disabled={isResending || !email}
+                  onClick={() => void resendVerification()}
+                  type="button"
+                >
+                  {isResending ? 'Sending a new link…' : 'Resend verification email'}
+                </button>
+              )}
+            </form>
+          </section>
           {error && (
             <p className="home-error" role="alert">
               {error}
             </p>
           )}
+          {notice && (
+            <p className="home-notice" role="status">
+              {notice}
+            </p>
+          )}
+          {countryNotice && (
+            <p className="home-error" role="status">
+              {countryNotice}
+            </p>
+          )}
           <p className="home-privacy">
-            Your date of birth stays private. You can leave whenever you like.
+            Your password is stored securely by Supabase. Your date of birth stays private.
           </p>
         </div>
         <aside aria-label="Sample profile preview" className="landing-preview">

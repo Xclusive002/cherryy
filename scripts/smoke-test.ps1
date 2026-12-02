@@ -3,12 +3,6 @@ param(
   [uri] $BaseUrl,
 
   [Parameter(Mandatory = $true)]
-  [uri] $SupabaseUrl,
-
-  [Parameter(Mandatory = $true)]
-  [string] $SupabaseAnonKey,
-
-  [Parameter(Mandatory = $true)]
   [string] $PhotoSignedUrl,
 
   [string] $VercelProtectionBypass = $env:VERCEL_PROTECTION_BYPASS
@@ -29,19 +23,16 @@ if ($health.ok -ne $true) {
 }
 Write-Output 'PASS health endpoint'
 
-$redirectTo = [uri]::EscapeDataString("$base/auth/callback")
-$oauthUrl = "$supabase/auth/v1/authorize?provider=google&redirect_to=$redirectTo"
-$oauthResult = & curl.exe --silent --show-error --output NUL --write-out '%{http_code} %{redirect_url}' `
-  --header "apikey: $SupabaseAnonKey" $oauthUrl
-if ($LASTEXITCODE -ne 0) {
-  throw 'Could not reach the Supabase OAuth authorization endpoint.'
+$signupStatus = & curl.exe --silent --show-error --output NUL --write-out '%{http_code}' `
+  --request POST `
+  --header "Origin: $base" `
+  --header 'Content-Type: application/json' `
+  --data '{}' `
+  @curlProtectionArgs "$base/api/auth/signup"
+if ($LASTEXITCODE -ne 0 -or "$signupStatus" -ne '400') {
+  throw "Email signup endpoint validation expected HTTP 400, received $signupStatus."
 }
-$oauthParts = "$oauthResult" -split '\s+', 2
-if ($oauthParts.Count -ne 2 -or $oauthParts[0] -notmatch '^3\d\d$' -or
-    $oauthParts[1] -notmatch '^https://accounts\.google\.com/') {
-  throw "Google OAuth did not redirect to Google (HTTP $($oauthParts[0]))."
-}
-Write-Output 'PASS Google OAuth redirect'
+Write-Output 'PASS email signup endpoint validation'
 
 $photoStatus = & curl.exe --silent --show-error --output NUL --write-out '%{http_code}' `
   --url $PhotoSignedUrl

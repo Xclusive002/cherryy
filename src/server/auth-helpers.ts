@@ -1,65 +1,9 @@
 import { z } from 'zod'
 
-const stateCookieSchema = z.string().regex(/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/)
-
 function bytesToBase64Url(bytes: Uint8Array): string {
   let binary = ''
   for (const byte of bytes) binary += String.fromCharCode(byte)
   return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
-}
-
-function base64UrlToBytes(value: string): ArrayBuffer {
-  const base64 = value.replaceAll('-', '+').replaceAll('_', '/')
-  const binary = atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '='))
-  const buffer = new ArrayBuffer(binary.length)
-  const bytes = new Uint8Array(buffer)
-  for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.charCodeAt(index)
-  }
-  return buffer
-}
-
-async function hmacKey(secret: string): Promise<CryptoKey> {
-  if (secret.length < 32) throw new Error('SESSION_SECRET must contain at least 32 characters.')
-  return crypto.subtle.importKey(
-    'raw',
-    new TextEncoder().encode(secret),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign', 'verify'],
-  )
-}
-
-export async function signOAuthState(state: string, secret: string): Promise<string> {
-  const signature = await crypto.subtle.sign(
-    'HMAC',
-    await hmacKey(secret),
-    new TextEncoder().encode(state),
-  )
-  return `${state}.${bytesToBase64Url(new Uint8Array(signature))}`
-}
-
-export async function verifyOAuthState(
-  cookieValue: string | undefined,
-  returnedState: string | undefined,
-  secret: string,
-): Promise<boolean> {
-  if (!cookieValue || !returnedState) return false
-  const parsed = stateCookieSchema.safeParse(cookieValue)
-  if (!parsed.success) return false
-  const separator = parsed.data.lastIndexOf('.')
-  const state = parsed.data.slice(0, separator)
-  if (state !== returnedState) return false
-  try {
-    return await crypto.subtle.verify(
-      'HMAC',
-      await hmacKey(secret),
-      base64UrlToBytes(parsed.data.slice(separator + 1)),
-      new TextEncoder().encode(state),
-    )
-  } catch {
-    return false
-  }
 }
 
 export function sha256Hex(value: string): Promise<string> {

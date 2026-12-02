@@ -20,8 +20,6 @@ const serverEnvSchema = publicEnvSchema.extend({
   ADMIN_EMAILS: z.string().default(''),
   BLOCKED_COUNTRIES: z.string().default(''),
   BLOCKED_COUNTRY_NOTICES: z.string().optional(),
-  GOOGLE_CLIENT_ID: z.string().optional(),
-  GOOGLE_CLIENT_SECRET: z.string().optional(),
   SESSION_SECRET: z.string().optional(),
 })
 

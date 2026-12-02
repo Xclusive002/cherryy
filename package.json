@@ -23,7 +23,6 @@
     "@upstash/redis": "latest",
     "@vercel/analytics": "^2.0.1",
     "@vercel/speed-insights": "^2.1.1",
-    "arctic": "^3.7.0",
     "drizzle-orm": "latest",
     "hono": "latest",
     "motion": "latest",

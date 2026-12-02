@@ -1,19 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import {
-  isAdultOnDate,
-  isCsrfRequestAllowed,
-  isSessionUnexpired,
-  signOAuthState,
-  verifyOAuthState,
-} from '../src/server/auth-helpers'
+import { isAdultOnDate, isCsrfRequestAllowed, isSessionUnexpired } from '../src/server/auth-helpers'
 
 describe('authentication safeguards', () => {
-  it('rejects an OAuth callback with mismatched state', async () => {
-    const secret = 'test-secret-with-at-least-thirty-two-characters'
-    const cookie = await signOAuthState('expected-state', secret)
-    await expect(verifyOAuthState(cookie, 'different-state', secret)).resolves.toBe(false)
-  })
-
   it('rejects expired sessions', () => {
     expect(isSessionUnexpired(1_000, 1_000)).toBe(false)
     expect(isSessionUnexpired(999, 1_000)).toBe(false)

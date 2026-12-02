@@ -24,46 +24,20 @@ async function main() {
   }
   console.log(`Health check passed (${health.time}).`)
 
-  const loginResponse = await fetch(new URL('/api/auth/google', base), {
+  const signupResponse = await fetch(new URL('/api/auth/signup', base), {
     method: 'POST',
-    redirect: 'manual',
+    headers: {
+      Origin: base.origin,
+      'Content-Type': 'application/json',
+    },
+    body: '{}',
   })
-  if (!loginResponse.ok) {
-    const detail = await loginResponse.text()
-    throw new Error(`Google sign-in start returned HTTP ${loginResponse.status}: ${detail}`)
+  if (signupResponse.status !== 400) {
+    throw new Error(
+      `Invalid email signup payload should return HTTP 400, received ${signupResponse.status}.`,
+    )
   }
-
-  const login = await loginResponse.json()
-  const authorizationUrl = new URL(login.url)
-  if (authorizationUrl.hostname !== 'accounts.google.com') {
-    throw new Error('Google sign-in did not return an accounts.google.com authorization URL.')
-  }
-  if (
-    authorizationUrl.searchParams.get('response_type') !== 'code' ||
-    !authorizationUrl.searchParams.get('client_id') ||
-    !authorizationUrl.searchParams.get('state') ||
-    !authorizationUrl.searchParams.get('code_challenge')
-  ) {
-    throw new Error('The Google authorization URL is missing OAuth code-flow or PKCE parameters.')
-  }
-
-  const cookies =
-    typeof loginResponse.headers.getSetCookie === 'function'
-      ? loginResponse.headers.getSetCookie()
-      : [loginResponse.headers.get('set-cookie') ?? '']
-  for (const name of ['cherry_oauth_state', 'cherry_oauth_verifier']) {
-    const cookie = cookies.find((value) => value.startsWith(`${name}=`))
-    if (
-      !cookie ||
-      !/;\s*HttpOnly/i.test(cookie) ||
-      !/;\s*Secure/i.test(cookie) ||
-      !/;\s*SameSite=Lax/i.test(cookie)
-    ) {
-      throw new Error(`The ${name} cookie is missing or has insecure attributes.`)
-    }
-  }
-
-  console.log('Google authorization URL, PKCE parameters, and OAuth cookies passed.')
+  console.log('Email signup endpoint validation passed.')
 }
 
 main().catch((error) => {

@@ -14,19 +14,13 @@ const authErrors: Record<string, string> = {
   'age-confirmation-required': 'Confirm that you are 18 or older before signing in.',
   'account-unavailable': 'This account is not available.',
   'country-unavailable': 'Cherryy is not available in your country.',
-  'email-unverified': 'Google did not confirm this email address. Use a verified Google account.',
-  'oauth-callback': 'Google sign-in could not be completed. Try again.',
-  'oauth-cancelled': 'Google sign-in was cancelled. Choose Continue with Google to try again.',
-  'oauth-exchange':
-    'Google returned a sign-in code, but it could not be verified. Check the Supabase redirect URL and try again.',
-  'oauth-missing-code':
-    'Google returned without a sign-in code. Add https://www.cherryy.name.ng/auth/callback to Supabase Auth redirect URLs.',
-  'oauth-provider':
-    'Google could not complete sign-in. Check that the Google provider is enabled in Supabase.',
-  'oauth-verifier-missing':
-    'Your browser did not send the temporary sign-in cookie. Start again on www.cherryy.name.ng, allow cookies, and do not switch between www and the bare domain.',
-  'oauth-session':
-    'Google sign-in completed, but Cherryy could not load your session. Allow cookies and try again.',
+  'email-confirmation-invalid':
+    'That verification link is missing information or has expired. Sign in and request a new one.',
+  'email-confirmation-failed':
+    'Your email could not be verified. Request a fresh link and try again.',
+  'email-verifier-missing':
+    'This confirmation link needs the browser where you created your account. Request a fresh link, or use the confirmation link from the same browser.',
+  'email-unverified': 'Verify your email address to continue.',
   'profile-setup': 'Your profile could not be created. Try signing in again.',
   'session-cleanup': 'This account could not be signed out safely. Contact support.',
   'sign-in-required': 'Sign in to continue.',
@@ -47,6 +41,7 @@ export default async function PublicHomePage({ searchParams }: PublicHomePagePro
   return (
     <HomePageContent
       initialError={params.error ? authErrors[params.error] : undefined}
+      initialMode={params.error || nextPath !== '/' ? 'signin' : 'signup'}
       countryNotice={countryNotice}
     />
   )

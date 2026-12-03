@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { useState } from 'react'
+import LoadingIndicator from './loading-indicator'
 
 interface AgeConfirmationProps {
   nextPath: string
@@ -44,9 +45,13 @@ export default function AgeConfirmation({ nextPath }: AgeConfirmationProps) {
           <button
             className="home-action"
             type="button"
+            aria-busy={isSaving}
             disabled={isSaving}
             onClick={() => void confirmAge()}
           >
+            {isSaving && (
+              <LoadingIndicator label="Saving your age confirmation…" variant="inline" />
+            )}
             {isSaving ? 'Saving confirmation…' : 'I am 18 or older'}
           </button>
           <button className="age-decline" type="button" onClick={() => setDeclined(true)}>

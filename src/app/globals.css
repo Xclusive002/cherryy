@@ -1871,32 +1871,116 @@ a {
   padding-bottom: 2rem;
 }
 
-.loading-indicator {
-  display: inline-flex;
-  min-height: 2.75rem;
-  align-items: center;
-  gap: 0.7rem;
-  color: var(--mist);
+.loading-skeleton {
+  display: flex;
+  width: min(100%, 38rem);
+  flex-direction: column;
+  gap: 0.85rem;
 }
 
-.loading-spinner {
-  width: 1.1rem;
-  height: 1.1rem;
+.loading-skeleton-photo,
+.loading-skeleton-bars span {
+  display: block;
+  background: color-mix(in srgb, var(--mist) 15%, var(--ink));
+  animation: cherryy-skeleton-pulse 1.4s ease-in-out infinite alternate;
+}
+
+.loading-skeleton-photo {
+  width: 100%;
+  max-height: 34rem;
+  aspect-ratio: 4 / 5;
+  border-radius: var(--radius-photo);
+}
+
+.loading-skeleton-bars {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.loading-skeleton-bars span {
+  width: 82%;
+  height: 0.9rem;
+  border-radius: var(--radius-small);
+}
+
+.loading-skeleton-bars span:nth-child(2) {
+  width: 58%;
+}
+
+.loading-skeleton-bars span:nth-child(3) {
+  width: 72%;
+}
+
+.loading-skeleton--feed {
+  max-width: 46rem;
+  margin-inline: auto;
+}
+
+.loading-skeleton--list {
+  max-width: 32rem;
+}
+
+.loading-skeleton--conversation {
+  max-width: 25rem;
+  margin: auto;
+}
+
+.loading-skeleton--conversation .loading-skeleton-bars span:nth-child(2) {
+  width: 78%;
+  justify-self: end;
+}
+
+.loading-skeleton--form {
+  max-width: 40rem;
+  min-height: 12rem;
+  padding: 1rem;
+  border: 1px solid color-mix(in srgb, var(--mist) 20%, transparent);
+  border-radius: var(--radius-panel);
+}
+
+.loading-skeleton--location {
+  padding: 0.75rem 0;
+}
+
+.loading-skeleton--inline {
+  display: inline-flex;
+  width: 1.75rem;
+  height: 0.65rem;
   flex: none;
-  border: 2px solid color-mix(in srgb, var(--mist) 40%, transparent);
-  border-top-color: var(--orchid);
-  border-radius: 50%;
-  animation: cherryy-spin 750ms linear infinite;
+  vertical-align: middle;
+}
+
+.loading-skeleton--inline .loading-skeleton-bars {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.loading-skeleton--inline .loading-skeleton-bars span {
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius-control);
+}
+
+.loading-skeleton--inline .loading-skeleton-bars span + span {
+  display: none;
+}
+
+@keyframes cherryy-skeleton-pulse {
+  to {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-skeleton-photo,
+  .loading-skeleton-bars span {
+    animation: none;
+  }
 }
 
 .matches-error .home-action {
   margin-top: 0.5rem;
-}
-
-@keyframes cherryy-spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 
 @media (max-width: 699px) {

@@ -1,90 +1,117 @@
-import { and, asc, desc, eq, sql, type SQL } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { cities, countries, states } from './db/schema'
+import locationData from './location-catalog.generated.json'
 import type { Env } from './env'
+import type { AuthUser } from './session'
 import { countryNoticeFor } from './trust-safety'
+import { haversineKm } from '../shared/geo'
 import { PRIORITY_AFRICAN_COUNTRY_CODES } from '../shared/location'
 
 const countryIsoSchema = z.string().regex(/^[A-Z]{2}$/)
 const uuidSchema = z.string().uuid()
 const cityListQuerySchema = z.object({
   q: z.string().trim().max(80).default(''),
-  limit: z.coerce.number().int().min(1).max(5000).default(5000),
+  limit: z.coerce.number().int().min(1).max(10_000).default(10_000),
 })
 const nearestQuerySchema = z.object({
   lat: z.coerce.number().finite().min(-90).max(90),
   lng: z.coerce.number().finite().min(-180).max(180),
 })
-const cityRadiusMeters = 100_000
+const ensureCitySchema = z.object({ cityId: uuidSchema })
 
-const countriesCacheSchema = z.array(
-  z.object({
-    id: z.string().uuid(),
-    iso2: z.string(),
-    name: z.string(),
-    phoneCode: z.string().nullable(),
-    currency: z.string().nullable(),
-    defaultDistanceUnit: z.enum(['km', 'mi']),
-  }),
-)
-const statesCacheSchema = z.array(
-  z.object({
-    id: z.string().uuid(),
-    countryId: z.string().uuid(),
-    name: z.string(),
-    code: z.string().nullable(),
-  }),
+const locationCatalogSchema = z.object({
+  source: z.string(),
+  countries: z.array(
+    z.object({
+      id: uuidSchema,
+      iso2: z.string().length(2),
+      name: z.string(),
+      phoneCode: z.string().nullable(),
+      currency: z.string().nullable(),
+      defaultDistanceUnit: z.enum(['km', 'mi']),
+    }),
+  ),
+  states: z.array(
+    z.object({
+      id: uuidSchema,
+      countryId: uuidSchema,
+      name: z.string(),
+      code: z.string().nullable(),
+      lat: z.number().nullable(),
+      lng: z.number().nullable(),
+    }),
+  ),
+  cities: z.array(
+    z.object({
+      id: uuidSchema,
+      stateId: uuidSchema.nullable(),
+      countryId: uuidSchema,
+      name: z.string(),
+      lat: z.number().nullable(),
+      lng: z.number().nullable(),
+      timezone: z.string().nullable(),
+      population: z.number().nullable(),
+    }),
+  ),
+})
+
+const locationCatalog = locationCatalogSchema.parse(locationData)
+const countriesByIso2 = new Map(locationCatalog.countries.map((country) => [country.iso2, country]))
+const countriesById = new Map(locationCatalog.countries.map((country) => [country.id, country]))
+const statesById = new Map(locationCatalog.states.map((state) => [state.id, state]))
+const citiesById = new Map(locationCatalog.cities.map((city) => [city.id, city]))
+const countryPriority = new Map<string, number>(
+  PRIORITY_AFRICAN_COUNTRY_CODES.map((code, index) => [code, index]),
 )
 
-async function getCached<T>(
-  cache: Env['CACHE'],
-  key: string,
-  schema: z.ZodType<T>,
-): Promise<T | null> {
-  const cached = await cache.get(key)
-  if (cached === null) return null
-  try {
-    return schema.parse(JSON.parse(cached))
-  } catch {
-    await cache.delete(key)
-    return null
+function cityChoice(city: (typeof locationCatalog.cities)[number], countryId = city.countryId) {
+  const country = countriesById.get(city.countryId)
+  const state = city.stateId ? statesById.get(city.stateId) : null
+  if (!country) throw new Error('The bundled location catalog has a city without a country.')
+  return {
+    id: city.id,
+    name: city.name,
+    stateId: city.stateId,
+    stateName: state?.name ?? null,
+    countryId,
+    countryIso2: country.iso2,
+    countryName: country.name,
+    defaultDistanceUnit: country.defaultDistanceUnit,
+    lat: city.lat === null ? null : Math.round(city.lat * 100) / 100,
+    lng: city.lng === null ? null : Math.round(city.lng * 100) / 100,
+    timezone: city.timezone,
+    population: city.population,
   }
 }
 
-async function putCached(cache: Env['CACHE'], key: string, value: unknown, ttl: number) {
-  await cache.put(key, JSON.stringify(value), { expirationTtl: ttl })
+function listCities(
+  query: z.infer<typeof cityListQuerySchema>,
+  predicate: (id: string) => boolean,
+) {
+  const search = query.q.toLocaleLowerCase()
+  return locationCatalog.cities
+    .filter((city) => predicate(city.id) && city.name.toLocaleLowerCase().startsWith(search))
+    .sort(
+      (left, right) =>
+        (right.population ?? 0) - (left.population ?? 0) || left.name.localeCompare(right.name),
+    )
+    .slice(0, query.limit)
+    .map((city) => cityChoice(city))
 }
 
-function escapeLikePrefix(value: string): string {
-  return `${value.replace(/[\\%_]/g, '\\$&')}%`
-}
+export const geoRoutes = new Hono<{
+  Bindings: Env
+  Variables: { user: AuthUser | null }
+}>()
 
-export const geoRoutes = new Hono<{ Bindings: Env }>()
-
-geoRoutes.get('/countries', async (context) => {
-  const cached = await getCached(context.env.CACHE, 'geo:countries:global:v7', countriesCacheSchema)
-  let rows = cached
-  if (!rows) {
-    rows = await context.env.DRIZZLE.select({
-      id: countries.id,
-      iso2: countries.iso2,
-      name: countries.name,
-      phoneCode: countries.phoneCode,
-      currency: countries.currency,
-      defaultDistanceUnit: countries.defaultDistanceUnit,
-    })
-      .from(countries)
-      .orderBy(
-        sql`CASE ${countries.iso2} ${sql.join(
-          PRIORITY_AFRICAN_COUNTRY_CODES.map((code, index) => sql`WHEN ${code} THEN ${index}`),
-          sql` `,
-        )} ELSE ${PRIORITY_AFRICAN_COUNTRY_CODES.length} END`,
-        asc(countries.name),
-      )
-    await putCached(context.env.CACHE, 'geo:countries:global:v7', rows, 86_400)
-  }
+geoRoutes.get('/countries', (context) => {
   context.header('Cache-Control', 'no-store')
+  const rows = [...locationCatalog.countries].sort(
+    (left, right) =>
+      (countryPriority.get(left.iso2) ?? Number.MAX_SAFE_INTEGER) -
+        (countryPriority.get(right.iso2) ?? Number.MAX_SAFE_INTEGER) ||
+      left.name.localeCompare(right.name),
+  )
   return context.json(
     rows.map((row) => {
       const notice = countryNoticeFor(context.env, row.iso2)
@@ -93,164 +120,171 @@ geoRoutes.get('/countries', async (context) => {
   )
 })
 
-geoRoutes.get('/countries/:iso2/states', async (context) => {
+geoRoutes.get('/countries/:iso2/states', (context) => {
   const parsedIso = countryIsoSchema.safeParse(context.req.param('iso2').toUpperCase())
   if (!parsedIso.success)
     return context.json({ error: 'That country is not available in Cherryy.' }, 404)
+  const country = countriesByIso2.get(parsedIso.data)
+  if (!country) return context.json({ error: 'That country is not in the location catalog.' }, 404)
 
-  const cacheKey = `geo:states:${parsedIso.data}:v7`
-  const cached = await getCached(context.env.CACHE, cacheKey, statesCacheSchema)
-  if (cached) {
-    context.header('Cache-Control', 'no-store')
-    return context.json(cached)
-  }
-
-  const [country] = await context.env.DRIZZLE.select({ id: countries.id })
-    .from(countries)
-    .where(eq(countries.iso2, parsedIso.data))
-    .limit(1)
-  if (!country) return context.json({ error: 'Location data is not seeded yet.' }, 503)
-
-  const rows = await context.env.DRIZZLE.select({
-    id: states.id,
-    countryId: states.countryId,
-    name: states.name,
-    code: states.code,
-  })
-    .from(states)
-    .where(eq(states.countryId, country.id))
-    .orderBy(asc(states.name))
-  await putCached(context.env.CACHE, cacheKey, rows, 21_600)
   context.header('Cache-Control', 'no-store')
-  return context.json(rows)
+  return context.json(
+    locationCatalog.states
+      .filter((state) => state.countryId === country.id)
+      .sort((left, right) => left.name.localeCompare(right.name))
+      .map(({ id, countryId, name, code }) => ({ id, countryId, name, code })),
+  )
 })
 
-async function listCities(
-  env: Env,
-  query: z.infer<typeof cityListQuerySchema>,
-  where: SQL | undefined,
-) {
-  return env.DRIZZLE.select({
-    id: cities.id,
-    name: cities.name,
-    stateId: cities.stateId,
-    stateName: states.name,
-    countryId: cities.countryId,
-    countryIso2: countries.iso2,
-    countryName: countries.name,
-    defaultDistanceUnit: countries.defaultDistanceUnit,
-    lat: sql<number | null>`round(${cities.lat}::numeric, 2)::float8`,
-    lng: sql<number | null>`round(${cities.lng}::numeric, 2)::float8`,
-    timezone: cities.timezone,
-    population: cities.population,
-  })
-    .from(cities)
-    .innerJoin(countries, eq(cities.countryId, countries.id))
-    .leftJoin(states, eq(cities.stateId, states.id))
-    .where(where)
-    .orderBy(desc(sql`coalesce(${cities.population}, 0)`), asc(cities.name))
-    .limit(query.limit)
-}
-
-geoRoutes.get('/states/:id/cities', async (context) => {
+geoRoutes.get('/states/:id/cities', (context) => {
   const query = cityListQuerySchema.safeParse(context.req.query())
   const stateId = uuidSchema.safeParse(context.req.param('id'))
-  if (!query.success || !stateId.success) {
+  if (!query.success || !stateId.success || !statesById.has(stateId.data)) {
     return context.json({ error: 'Choose a valid state and city search.' }, 400)
   }
-  const search = query.data.q
-    ? sql`${cities.name} ILIKE ${escapeLikePrefix(query.data.q)}`
-    : undefined
-  const where = and(eq(cities.stateId, stateId.data), search)
-  return context.json(await listCities(context.env, query.data, where))
+  context.header('Cache-Control', 'no-store')
+  return context.json(
+    listCities(query.data, (cityId) => citiesById.get(cityId)?.stateId === stateId.data),
+  )
 })
 
-geoRoutes.get('/countries/:iso2/cities', async (context) => {
+geoRoutes.get('/countries/:iso2/cities', (context) => {
   const parsedIso = countryIsoSchema.safeParse(context.req.param('iso2').toUpperCase())
   const query = cityListQuerySchema.safeParse(context.req.query())
   if (!parsedIso.success || !query.success) {
     return context.json({ error: 'That country is not available in Cherryy.' }, 404)
   }
-  const [country] = await context.env.DRIZZLE.select({ id: countries.id })
-    .from(countries)
-    .where(eq(countries.iso2, parsedIso.data))
-    .limit(1)
-  if (!country) return context.json({ error: 'Location data is not seeded yet.' }, 503)
-  const search = query.data.q
-    ? sql`${cities.name} ILIKE ${escapeLikePrefix(query.data.q)}`
-    : undefined
+  const country = countriesByIso2.get(parsedIso.data)
+  if (!country) return context.json({ error: 'That country is not in the location catalog.' }, 404)
+
+  context.header('Cache-Control', 'no-store')
   return context.json(
-    await listCities(context.env, query.data, and(eq(cities.countryId, country.id), search)),
+    listCities(query.data, (cityId) => citiesById.get(cityId)?.countryId === country.id),
   )
 })
 
-geoRoutes.get('/cities/:id', async (context) => {
+geoRoutes.get('/cities/:id', (context) => {
   const id = uuidSchema.safeParse(context.req.param('id'))
   if (!id.success) return context.json({ error: 'Invalid city ID.' }, 400)
-  const [city] = await context.env.DRIZZLE.select({
-    id: cities.id,
-    name: cities.name,
-    stateId: cities.stateId,
-    stateName: states.name,
-    countryId: cities.countryId,
-    countryIso2: countries.iso2,
-    countryName: countries.name,
-    defaultDistanceUnit: countries.defaultDistanceUnit,
-    lat: sql<number | null>`round(${cities.lat}::numeric, 2)::float8`,
-    lng: sql<number | null>`round(${cities.lng}::numeric, 2)::float8`,
-    timezone: cities.timezone,
-    population: cities.population,
-  })
-    .from(cities)
-    .innerJoin(countries, eq(cities.countryId, countries.id))
-    .leftJoin(states, eq(cities.stateId, states.id))
-    .where(eq(cities.id, id.data))
-    .limit(1)
+  const city = citiesById.get(id.data)
   if (!city) return context.json({ error: 'City not found.' }, 404)
-  return context.json(city)
+  context.header('Cache-Control', 'no-store')
+  return context.json(cityChoice(city))
 })
 
-geoRoutes.get('/nearest-city', async (context) => {
+geoRoutes.post('/ensure-city', async (context) => {
+  const user = context.get('user')
+  if (!user) return context.json({ error: 'Sign in to save a location.' }, 401)
+
+  const body = ensureCitySchema.safeParse(await context.req.json().catch(() => null))
+  if (!body.success) return context.json({ error: 'Choose a valid city.' }, 400)
+
+  const city = citiesById.get(body.data.cityId)
+  if (!city) return context.json({ error: 'Choose a city from the location list.' }, 404)
+  const country = countriesById.get(city.countryId)
+  const state = city.stateId ? statesById.get(city.stateId) : null
+  if (!country || (city.stateId && !state)) {
+    return context.json({ error: 'This city is missing required location details.' }, 500)
+  }
+  const notice = countryNoticeFor(context.env, country.iso2)
+  if (notice) return context.json({ error: notice }, 403)
+
+  let stage = 'country'
+  try {
+    const countryId = await context.env.PG.begin(async (transaction) => {
+      const [countryRow] = await transaction`
+        INSERT INTO public.countries
+          (id, iso2, name, phone_code, default_distance_unit, currency)
+        VALUES
+          (${country.id}::uuid, ${country.iso2}, ${country.name}, ${country.phoneCode},
+           ${country.defaultDistanceUnit}, ${country.currency})
+        ON CONFLICT (iso2) DO UPDATE SET
+          name = EXCLUDED.name,
+          phone_code = EXCLUDED.phone_code,
+          default_distance_unit = EXCLUDED.default_distance_unit,
+          currency = EXCLUDED.currency
+        RETURNING id::text AS id
+      `
+      if (!countryRow || typeof countryRow.id !== 'string') {
+        throw new Error('The location country could not be stored.')
+      }
+
+      if (state) {
+        stage = 'state'
+        await transaction`
+          INSERT INTO public.states (id, country_id, name, code, lat, lng)
+          VALUES
+            (${state.id}::uuid, ${countryRow.id}::uuid, ${state.name}, ${state.code}, ${state.lat}, ${state.lng})
+          ON CONFLICT (id) DO UPDATE SET
+            country_id = EXCLUDED.country_id,
+            name = EXCLUDED.name,
+            code = EXCLUDED.code,
+            lat = EXCLUDED.lat,
+            lng = EXCLUDED.lng
+        `
+      }
+
+      stage = 'city'
+      await transaction`
+        INSERT INTO public.cities
+          (id, state_id, country_id, name, lat, lng, geog, timezone, population)
+        VALUES
+          (${city.id}::uuid, ${city.stateId}::uuid, ${countryRow.id}::uuid, ${city.name},
+           ${city.lat}, ${city.lng},
+           CASE WHEN ${city.lat} IS NULL OR ${city.lng} IS NULL THEN NULL
+             ELSE ST_SetSRID(ST_MakePoint(${city.lng}, ${city.lat}), 4326)::extensions.geography
+           END,
+           ${city.timezone}, ${city.population})
+        ON CONFLICT (id) DO UPDATE SET
+          state_id = EXCLUDED.state_id,
+          country_id = EXCLUDED.country_id,
+          name = EXCLUDED.name,
+          lat = EXCLUDED.lat,
+          lng = EXCLUDED.lng,
+          geog = EXCLUDED.geog,
+          timezone = EXCLUDED.timezone,
+          population = EXCLUDED.population
+      `
+      return countryRow.id
+    })
+    return context.json(cityChoice(city, countryId))
+  } catch (error) {
+    console.error('Location catalog sync failed.', {
+      stage,
+      errorName: error instanceof Error ? error.name : 'UnknownError',
+    })
+    return context.json({ error: 'This location could not be saved. Try again shortly.' }, 503)
+  }
+})
+
+geoRoutes.get('/nearest-city', (context) => {
   const query = nearestQuerySchema.safeParse(context.req.query())
   if (!query.success) {
     return context.json({ error: 'Provide valid latitude and longitude.' }, 400)
   }
-  const { lat, lng } = query.data
-  const point = sql`ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)::extensions.geography`
-  const distance = sql<number>`ST_Distance(${cities.geog}, ${point})`
-  const [nearest] = await context.env.DRIZZLE.select({
-    id: cities.id,
-    name: cities.name,
-    stateId: cities.stateId,
-    stateName: states.name,
-    countryId: cities.countryId,
-    countryIso2: countries.iso2,
-    countryName: countries.name,
-    defaultDistanceUnit: countries.defaultDistanceUnit,
-    lat: cities.lat,
-    lng: cities.lng,
-    timezone: cities.timezone,
-    population: cities.population,
-    distanceMeters: distance,
-  })
-    .from(cities)
-    .innerJoin(countries, eq(cities.countryId, countries.id))
-    .leftJoin(states, eq(cities.stateId, states.id))
-    .where(
-      and(
-        sql`${cities.geog} IS NOT NULL`,
-        sql`ST_DWithin(${cities.geog}, ${point}, ${cityRadiusMeters})`,
-      ),
-    )
-    .orderBy(distance)
-    .limit(1)
+  const nearest = locationCatalog.cities
+    .filter((city) => city.lat !== null && city.lng !== null)
+    .map((city) => {
+      if (city.lat === null || city.lng === null) {
+        throw new Error('The location catalog changed while resolving a city.')
+      }
+      return {
+        city,
+        distanceMeters: haversineKm(query.data.lat, query.data.lng, city.lat, city.lng) * 1000,
+      }
+    })
+    .filter((result) => result.distanceMeters <= 100_000)
+    .sort((left, right) => left.distanceMeters - right.distanceMeters)[0]
   if (!nearest) return context.json({ error: 'No city found within 100 km.' }, 404)
-  const notice = countryNoticeFor(context.env, nearest.countryIso2)
+
+  const country = countriesById.get(nearest.city.countryId)
+  if (!country)
+    return context.json({ error: 'The nearest city is not in the location catalog.' }, 500)
+  const notice = countryNoticeFor(context.env, country.iso2)
   if (notice) return context.json({ error: notice }, 403)
   return context.json({
-    ...nearest,
-    lat: nearest.lat === null ? null : Math.round(nearest.lat * 100) / 100,
-    lng: nearest.lng === null ? null : Math.round(nearest.lng * 100) / 100,
+    ...cityChoice(nearest.city),
+    distanceMeters: Math.round(nearest.distanceMeters),
   })
 })
 

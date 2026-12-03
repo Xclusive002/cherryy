@@ -425,7 +425,7 @@
   font-size: var(--type-display-small);
 }
 
-.chat-page > .loading-indicator {
+.chat-page > .loading-skeleton {
   grid-column: 1 / -1;
   align-self: center;
   justify-self: center;

@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import LoadingIndicator from './loading-indicator'
 
 export default function LogoutButton() {
   const [error, setError] = useState('')
@@ -33,7 +34,7 @@ export default function LogoutButton() {
         disabled={busy}
         onClick={() => void logout('local')}
       >
-        {busy && <span aria-hidden="true" className="loading-spinner" />}
+        {busy && <LoadingIndicator label="Logging out…" variant="inline" />}
         {busy ? 'Logging out…' : 'Log out'}
       </button>
       <button
@@ -43,7 +44,7 @@ export default function LogoutButton() {
         disabled={busy}
         onClick={() => void logout('global')}
       >
-        {busy && <span aria-hidden="true" className="loading-spinner" />}
+        {busy && <LoadingIndicator label="Logging out of all devices…" variant="inline" />}
         {busy ? 'Logging out…' : 'Log out of all devices'}
       </button>
       {error && (

@@ -52,8 +52,12 @@ function intentLabel(intent: string): string {
 }
 
 async function responseMessage(response: Response, fallback: string): Promise<string> {
-  const body = (await response.json().catch(() => null)) as { error?: string } | null
-  return body?.error ?? fallback
+  const body = (await response.json().catch(() => null)) as {
+    error?: string
+    requestId?: string
+  } | null
+  if (!body?.error) return fallback
+  return body.requestId ? `${body.error} Reference: ${body.requestId}` : body.error
 }
 
 export default function DiscoveryFeed() {
@@ -161,12 +165,16 @@ export default function DiscoveryFeed() {
             type="button"
             onClick={() => void loadFeed()}
           >
+            {isLoading && <LoadingIndicator label="Loading profiles…" variant="inline" />}
             {isLoading ? 'Loading profiles…' : 'Try again'}
           </button>
         </div>
       )}
       {isLoading && !error && (
-        <LoadingIndicator label="Finding profiles that fit your radius and rhythm…" />
+        <LoadingIndicator
+          label="Finding profiles that fit your radius and rhythm…"
+          variant="feed"
+        />
       )}
       {!isLoading && !error && !candidate && (
         <div className="discovery-feed-empty">
@@ -183,6 +191,7 @@ export default function DiscoveryFeed() {
               type="button"
               onClick={() => void loadFeed()}
             >
+              {isLoading && <LoadingIndicator label="Loading profiles…" variant="inline" />}
               {isLoading ? 'Loading profiles…' : 'Refresh profiles'}
             </button>
             <Link className="profile-back" href="/profile/edit">
@@ -246,6 +255,7 @@ export default function DiscoveryFeed() {
               disabled={isResponding || !isOnline}
               onClick={() => void respond('pass')}
             >
+              {isResponding && <LoadingIndicator label="Sending your response…" variant="inline" />}
               {isResponding ? 'Sending…' : 'Pass'}
             </button>
             <button
@@ -255,10 +265,11 @@ export default function DiscoveryFeed() {
               disabled={isResponding || !isOnline}
               onClick={() => void respond('like')}
             >
+              {isResponding && <LoadingIndicator label="Sending your response…" variant="inline" />}
               {isResponding ? 'Sending…' : 'Send like'}
             </button>
           </div>
-          {isResponding && <LoadingIndicator label="Sending your response…" />}
+          {isResponding && <LoadingIndicator label="Sending your response…" variant="inline" />}
         </article>
       )}
       {feedback && (

@@ -54,7 +54,7 @@ export default function MatchesList() {
       <section className="matches-content" aria-labelledby="matches-title">
         <p className="home-eyebrow">The conversation starts here</p>
         <h1 id="matches-title">Your chats</h1>
-        {loading && <LoadingIndicator label="Loading your chats…" />}
+        {loading && <LoadingIndicator label="Loading your chats…" variant="list" />}
         {error && (
           <div className="matches-error" role="alert">
             <p>{error}</p>

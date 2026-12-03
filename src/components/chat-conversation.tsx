@@ -605,7 +605,7 @@ export default function ChatConversation({ matchId, userId }: { matchId: string;
   if (loading || matchLoading) {
     return (
       <main className="chat-page">
-        <LoadingIndicator label="Opening your conversation…" />
+        <LoadingIndicator label="Opening your conversation…" variant="conversation" />
       </main>
     )
   }
@@ -676,7 +676,9 @@ export default function ChatConversation({ matchId, userId }: { matchId: string;
             disabled={loadingOlder}
             onClick={() => void loadOlder()}
           >
-            {loadingOlder && <span aria-hidden="true" className="loading-spinner" />}
+            {loadingOlder && (
+              <LoadingIndicator label="Loading earlier messages…" variant="inline" />
+            )}
             {loadingOlder ? 'Loading earlier messages…' : 'Load earlier messages'}
           </Button>
         )}
@@ -722,7 +724,14 @@ export default function ChatConversation({ matchId, userId }: { matchId: string;
               <article className="chat-bubble">
                 <p>{message.body}</p>
                 <div className="chat-message-meta">
-                  <span>{connection === 'Connected' ? 'Sending' : 'Waiting to send'}</span>
+                  {connection === 'Connected' ? (
+                    <>
+                      <LoadingIndicator label="Sending message…" variant="inline" />
+                      <span>Sending</span>
+                    </>
+                  ) : (
+                    <span>Waiting to send</span>
+                  )}
                 </div>
               </article>
             </li>
@@ -840,7 +849,9 @@ export default function ChatConversation({ matchId, userId }: { matchId: string;
                 disabled={actionPending}
                 onClick={() => void performAction()}
               >
-                {actionPending && <span aria-hidden="true" className="loading-spinner" />}
+                {actionPending && (
+                  <LoadingIndicator label="Sending your request…" variant="inline" />
+                )}
                 {actionPending
                   ? 'Sending…'
                   : dialogAction === 'report'

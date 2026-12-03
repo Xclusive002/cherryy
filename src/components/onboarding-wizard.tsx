@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import DateOfBirthForm from './date-of-birth-form'
 import LocationPicker from '../client/LocationPicker'
+import LoadingIndicator from './loading-indicator'
 import { dealbreakerTags, vibeTags } from '../shared/onboarding'
 import {
   ONBOARDING_STEPS,
@@ -320,11 +321,7 @@ export default function OnboardingWizard({
   }
 
   if (isLoading && !snapshot) {
-    return (
-      <p className="onboarding-loading" role="status">
-        Loading your saved setup…
-      </p>
-    )
+    return <LoadingIndicator label="Loading your saved setup…" variant="form" />
   }
   if (loadError && !snapshot) {
     return (
@@ -337,7 +334,7 @@ export default function OnboardingWizard({
           disabled={isLoading}
           onClick={() => void loadSnapshot()}
         >
-          {isLoading && <span aria-hidden="true" className="loading-spinner" />}
+          {isLoading && <LoadingIndicator label="Loading your setup…" variant="inline" />}
           {isLoading ? 'Loading your setup…' : 'Try again'}
         </button>
       </div>
@@ -542,7 +539,7 @@ export default function OnboardingWizard({
             </select>
           </label>
           <button aria-busy={isSaving} className="home-action" type="submit" disabled={isSaving}>
-            {isSaving && <span aria-hidden="true" className="loading-spinner" />}
+            {isSaving && <LoadingIndicator label="Saving your profile…" variant="inline" />}
             {isSaving ? 'Saving profile…' : 'Save and continue'}
           </button>
         </form>
@@ -628,7 +625,7 @@ export default function OnboardingWizard({
             </div>
           </fieldset>
           <button aria-busy={isSaving} className="home-action" type="submit" disabled={isSaving}>
-            {isSaving && <span aria-hidden="true" className="loading-spinner" />}
+            {isSaving && <LoadingIndicator label="Saving your plans…" variant="inline" />}
             {isSaving ? 'Saving your plans…' : 'Save and continue'}
           </button>
         </form>
@@ -684,7 +681,7 @@ export default function OnboardingWizard({
             type="submit"
             disabled={isSaving || !draft.vibeTags.length}
           >
-            {isSaving && <span aria-hidden="true" className="loading-spinner" />}
+            {isSaving && <LoadingIndicator label="Saving your interests…" variant="inline" />}
             {isSaving ? 'Saving your interests…' : 'Save and continue'}
           </button>
         </form>
@@ -729,7 +726,7 @@ export default function OnboardingWizard({
           {snapshot.photos.length < 6 && (
             <label className="onboarding-photo-upload">
               <span>
-                {isUploading && <span aria-hidden="true" className="loading-spinner" />}
+                {isUploading && <LoadingIndicator label="Uploading photos…" variant="inline" />}
                 {isUploading ? 'Uploading photos…' : 'Add photos'}
               </span>
               <small>JPG, PNG or WebP. Up to 8 MB each.</small>
@@ -756,7 +753,7 @@ export default function OnboardingWizard({
             }
             onClick={() => void saveStep('photos', {})}
           >
-            {isSaving && <span aria-hidden="true" className="loading-spinner" />}
+            {isSaving && <LoadingIndicator label="Saving your photos…" variant="inline" />}
             {isSaving ? 'Saving photos…' : 'Continue with these photos'}
           </button>
           {snapshot.photos.filter((photo) => photo.moderationStatus !== 'rejected').length < 2 && (
@@ -800,7 +797,7 @@ export default function OnboardingWizard({
             <small>{draft.bio.trim().length}/300 characters</small>
           </label>
           <button aria-busy={isSaving} className="home-action" type="submit" disabled={isSaving}>
-            {isSaving && <span aria-hidden="true" className="loading-spinner" />}
+            {isSaving && <LoadingIndicator label="Saving your profile…" variant="inline" />}
             {isSaving
               ? mode === 'edit'
                 ? 'Saving changes…'
@@ -833,9 +830,7 @@ export default function OnboardingWizard({
         </p>
       )}
       {isLoading && snapshot && (
-        <p className="onboarding-inline-note" role="status">
-          Refreshing your saved setup…
-        </p>
+        <LoadingIndicator label="Refreshing your saved setup…" variant="inline" />
       )}
     </div>
   )

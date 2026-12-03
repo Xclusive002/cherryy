@@ -1,6 +1,7 @@
 pnpm-lock.yaml
 .github/copilot-instructions.md
 next-env.d.ts
+src/server/location-catalog.generated.json
 .next/
 .vercel/
 .wrangler/

@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, type FormEvent } from 'react'
+import LoadingIndicator from './loading-indicator'
 
 interface DateOfBirthFormProps {
   onNext: () => void
@@ -44,7 +45,13 @@ export default function DateOfBirthForm({ onNext }: DateOfBirthFormProps) {
         max={new Date().toISOString().slice(0, 10)}
         onChange={(event) => setDob(event.target.value)}
       />
-      <button className="home-action" type="submit" disabled={!dob || isSaving}>
+      <button
+        aria-busy={isSaving}
+        className="home-action"
+        type="submit"
+        disabled={!dob || isSaving}
+      >
+        {isSaving && <LoadingIndicator label="Checking your age…" variant="inline" />}
         {isSaving ? 'Checking your age…' : 'Confirm my age'}
       </button>
       {error && (

@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import LoadingIndicator from './loading-indicator'
 
 export default function ResendVerification() {
   const [message, setMessage] = useState('')
@@ -41,7 +42,7 @@ export default function ResendVerification() {
         onClick={() => void resend()}
         type="button"
       >
-        {isSending && <span aria-hidden="true" className="loading-spinner" />}
+        {isSending && <LoadingIndicator label="Sending verification email…" variant="inline" />}
         {isSending ? 'Sending verification email…' : 'Send verification email'}
       </button>
       {message && (

@@ -4,6 +4,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { useState, type FormEvent } from 'react'
 import { createSupabaseBrowserClient } from '../server/supabase/browser'
+import LoadingIndicator from './loading-indicator'
 
 interface HomePageContentProps {
   initialError?: string
@@ -144,10 +145,17 @@ export default function HomePageContent({
                 <p className="auth-password-hint">Use at least 10 characters.</p>
               )}
               <button
+                aria-busy={isSubmitting}
                 className="home-action auth-submit"
                 disabled={isSubmitting || Boolean(countryNotice)}
                 type="submit"
               >
+                {isSubmitting && (
+                  <LoadingIndicator
+                    label={mode === 'signup' ? 'Creating your account…' : 'Signing you in…'}
+                    variant="inline"
+                  />
+                )}
                 {isSubmitting
                   ? mode === 'signup'
                     ? 'Creating your account…'

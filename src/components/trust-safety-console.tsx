@@ -2,6 +2,7 @@
 
 import Image from 'next/image'
 import { useEffect, useState } from 'react'
+import LoadingIndicator from './loading-indicator'
 import '../client/admin.css'
 
 type AdminTab = 'reports' | 'photos' | 'users' | 'audit'
@@ -204,7 +205,7 @@ export default function TrustSafetyConsole() {
           <div className="admin-list">
             <h2>Open reports</h2>
             {loading ? (
-              <p>Loading reports…</p>
+              <LoadingIndicator label="Loading reports…" variant="list" />
             ) : data?.tab === 'reports' && data.rows.length ? (
               data.rows.map((report) => (
                 <article
@@ -220,6 +221,7 @@ export default function TrustSafetyConsole() {
                   </div>
                   <div className="admin-actions">
                     <button
+                      aria-busy={acting}
                       className="admin-button is-quiet"
                       type="button"
                       disabled={acting}
@@ -231,9 +233,11 @@ export default function TrustSafetyConsole() {
                         )
                       }
                     >
+                      {acting && <LoadingIndicator label="Updating report…" variant="inline" />}
                       Dismiss
                     </button>
                     <button
+                      aria-busy={acting}
                       className="admin-button"
                       type="button"
                       disabled={acting}
@@ -245,6 +249,7 @@ export default function TrustSafetyConsole() {
                         )
                       }
                     >
+                      {acting && <LoadingIndicator label="Updating report…" variant="inline" />}
                       Mark actioned
                     </button>
                   </div>
@@ -260,7 +265,7 @@ export default function TrustSafetyConsole() {
           <div className="admin-list">
             <h2>Photo review</h2>
             {loading ? (
-              <p>Loading photos…</p>
+              <LoadingIndicator label="Loading photos…" variant="list" />
             ) : data?.tab === 'photos' && data.rows.length ? (
               data.rows.map((photo) => (
                 <article className="admin-photo" key={photo.id}>
@@ -276,6 +281,7 @@ export default function TrustSafetyConsole() {
                     <p>Submitted {formatTime(photo.createdAt)}</p>
                     <div className="admin-actions">
                       <button
+                        aria-busy={acting}
                         className="admin-button"
                         type="button"
                         disabled={acting}
@@ -287,9 +293,11 @@ export default function TrustSafetyConsole() {
                           )
                         }
                       >
+                        {acting && <LoadingIndicator label="Reviewing photo…" variant="inline" />}
                         Approve
                       </button>
                       <button
+                        aria-busy={acting}
                         className="admin-button is-danger"
                         type="button"
                         disabled={acting}
@@ -302,6 +310,7 @@ export default function TrustSafetyConsole() {
                           )
                         }
                       >
+                        {acting && <LoadingIndicator label="Reviewing photo…" variant="inline" />}
                         Reject
                       </button>
                     </div>
@@ -325,7 +334,7 @@ export default function TrustSafetyConsole() {
               onChange={(event) => setSearch(event.target.value)}
             />
             {loading ? (
-              <p>Searching accounts…</p>
+              <LoadingIndicator label="Searching accounts…" variant="list" />
             ) : data?.tab === 'users' && data.rows.length ? (
               data.rows.map((person) => (
                 <article className="admin-user" key={person.id}>
@@ -337,6 +346,7 @@ export default function TrustSafetyConsole() {
                     </p>
                   </div>
                   <button
+                    aria-busy={acting}
                     className={`admin-button ${person.status === 'banned' ? 'is-quiet' : 'is-danger'}`}
                     type="button"
                     disabled={acting}
@@ -351,6 +361,7 @@ export default function TrustSafetyConsole() {
                       )
                     }
                   >
+                    {acting && <LoadingIndicator label="Updating account…" variant="inline" />}
                     {person.status === 'banned' ? 'Reactivate' : 'Ban account'}
                   </button>
                 </article>
@@ -365,7 +376,7 @@ export default function TrustSafetyConsole() {
           <div className="admin-list">
             <h2>Admin actions</h2>
             {loading ? (
-              <p>Loading the audit log…</p>
+              <LoadingIndicator label="Loading the audit log…" variant="list" />
             ) : data?.tab === 'audit' && data.rows.length ? (
               <div className="admin-table-wrap">
                 <table className="admin-audit-table">

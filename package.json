@@ -12,7 +12,8 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:seed-locations": "tsx scripts/seed-locations.ts"
+    "db:seed-locations": "tsx scripts/seed-locations.ts",
+    "locations:generate-catalog": "tsx scripts/generate-location-catalog.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "latest",

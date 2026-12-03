@@ -73,6 +73,10 @@ app.use(
   rateLimit('geo-search', [{ name: 'minute', windowSeconds: 60, limit: 30 }]),
 )
 app.use(
+  '/api/geo/ensure-city',
+  rateLimit('geo-search', [{ name: 'minute', windowSeconds: 60, limit: 20 }]),
+)
+app.use(
   '/api/geo/countries/*/cities',
   rateLimit('geo-search', [{ name: 'minute', windowSeconds: 60, limit: 30 }]),
 )

@@ -151,7 +151,7 @@ export default function LocationPicker({
       const base = state
         ? `/api/geo/states/${encodeURIComponent(state.id)}/cities`
         : `/api/geo/countries/${encodeURIComponent(country.iso2)}/cities`
-      const params = new URLSearchParams({ q: cityQuery, limit: '5000' })
+      const params = new URLSearchParams({ q: cityQuery, limit: '10000' })
       try {
         const response = await fetch(`${base}?${params}`, {
           cache: 'no-store',
@@ -268,6 +268,15 @@ export default function LocationPicker({
     setError('')
     setIsSaving(true)
     try {
+      const ensureResponse = await fetch('/api/geo/ensure-city', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cityId: city.id }),
+      })
+      if (!ensureResponse.ok) {
+        const body = (await ensureResponse.json().catch(() => null)) as { error?: string } | null
+        throw new Error(body?.error ?? 'This city could not be saved. Try again.')
+      }
       if (travelMode) {
         const expiresAt = Math.floor(new Date(`${expiryDate}T23:59:59`).getTime() / 1000)
         const response = await fetch('/api/me/travel-location', {
@@ -309,7 +318,7 @@ export default function LocationPicker({
 
   function renderOptions() {
     if (step === 'city' && city) return null
-    if (isLoading) return <LoadingIndicator label="Finding places…" />
+    if (isLoading) return <LoadingIndicator label="Finding places…" variant="location" />
     if (!options.length) {
       if (step === 'country' && countries.length === 0) {
         return (
@@ -401,7 +410,8 @@ export default function LocationPicker({
         onClick={() => void chooseCurrentLocation()}
         disabled={isLoading || isSaving}
       >
-        {isLoading ? 'Loading locations…' : 'Use my current location'}
+        {isLoading && <LoadingIndicator label="Finding your current location…" variant="inline" />}
+        {isLoading ? 'Finding locations…' : 'Use my current location'}
       </button>
 
       <div className="location-fields">
@@ -539,7 +549,7 @@ export default function LocationPicker({
           onClick={() => void saveLocation()}
           disabled={isSaving}
         >
-          {isSaving && <span aria-hidden="true" className="loading-spinner" />}
+          {isSaving && <LoadingIndicator label="Saving your location…" variant="inline" />}
           {isSaving
             ? 'Saving location...'
             : showTravelMode && travelMode

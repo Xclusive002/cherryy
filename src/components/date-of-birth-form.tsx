@@ -2,10 +2,13 @@
 
 import { useState, type FormEvent } from 'react'
 
-export default function DateOfBirthForm() {
+interface DateOfBirthFormProps {
+  onNext: () => void
+}
+
+export default function DateOfBirthForm({ onNext }: DateOfBirthFormProps) {
   const [dob, setDob] = useState('')
   const [error, setError] = useState('')
-  const [saved, setSaved] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -20,20 +23,12 @@ export default function DateOfBirthForm() {
       })
       const result = (await response.json()) as { error?: string }
       if (!response.ok) throw new Error(result.error ?? 'Your date of birth could not be saved.')
-      setSaved(true)
+      onNext()
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Your date of birth could not be saved.')
     } finally {
       setIsSaving(false)
     }
-  }
-
-  if (saved) {
-    return (
-      <p className="onboarding-success" role="status">
-        Your age is confirmed. Your profile is still private while setup continues.
-      </p>
-    )
   }
 
   return (

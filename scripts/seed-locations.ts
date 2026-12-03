@@ -1,12 +1,10 @@
 import postgres from 'postgres'
 import { z } from 'zod'
-import { SUPPORTED_AFRICAN_COUNTRY_CODES } from '../src/shared/location'
+import { stableLocationUuid } from '../src/server/location-ids'
 
 const DATASET_URL =
   'https://raw.githubusercontent.com/dr5hn/countries-states-cities-database/master/json/countries+states+cities.json'
 const miCountries = new Set(['US', 'GB', 'LR', 'MM'])
-const supportedCountries = new Set<string>(SUPPORTED_AFRICAN_COUNTRY_CODES)
-const ulidAlphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
 const databaseUrl = z
   .string()
   .url()
@@ -28,19 +26,6 @@ let countryCount = 0
 let stateCount = 0
 let cityCount = 0
 
-function stableUlid(sourceId: string | number): string {
-  let numericId = BigInt(sourceId)
-  if (numericId < 0n || numericId >= 1n << 80n) {
-    throw new Error(`Dataset ID is outside the ULID range: ${sourceId}`)
-  }
-  let output = ''
-  for (let index = 0; index < 26; index += 1) {
-    output = ulidAlphabet[Number(numericId & 31n)] + output
-    numericId >>= 5n
-  }
-  return output
-}
-
 function optionalText(value: unknown): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null
 }
@@ -56,6 +41,11 @@ function coordinate(value: unknown): number | null {
   if (value === null || value === undefined || value === '') return null
   const parsed = Number(value)
   return Number.isFinite(parsed) ? parsed : null
+}
+
+function coarseCoordinate(value: unknown): number | null {
+  const parsed = coordinate(value)
+  return parsed === null ? null : Math.round(parsed * 100) / 100
 }
 
 function population(value: unknown): number | null {
@@ -96,17 +86,11 @@ async function appendRows(table: keyof typeof tableColumns, rows: SqlValue[][]):
     const query = `INSERT INTO "${table}" (${columns.map((column) => `"${column}"`).join(', ')}) VALUES ${values.join(', ')} ON CONFLICT ("id") DO UPDATE SET ${updates}`
     await db.unsafe(query, chunk.flat())
     if (table === 'cities') {
-      for (const row of chunk) {
-        const id = row[0]
-        const lat = row[4]
-        const lng = row[5]
-        if (typeof lat === 'number' && typeof lng === 'number') {
-          await db.unsafe(
-            'UPDATE "cities" SET "geog" = ST_SetSRID(ST_MakePoint($2, $3), 4326)::extensions.geography WHERE "id" = $1',
-            [id, lng, lat],
-          )
-        }
-      }
+      const ids = chunk.map((row) => row[0]).filter((id): id is string => typeof id === 'string')
+      await db.unsafe(
+        'UPDATE "cities" SET "geog" = ST_SetSRID(ST_MakePoint("lng", "lat"), 4326)::extensions.geography WHERE "id" = ANY($1::uuid[]) AND "lat" IS NOT NULL AND "lng" IS NOT NULL',
+        [ids],
+      )
     }
   }
 }
@@ -164,13 +148,11 @@ async function* readTopLevelObjects(stream: ReadableStream<Uint8Array>) {
 
 async function importCountry(value: unknown): Promise<void> {
   const country = datasetObject(value)
-  const countryId = stableUlid(datasetId(country.id))
+  const countryId = stableLocationUuid('country', datasetId(country.id))
   const iso2 = String(country.iso2 ?? '').toUpperCase()
   if (!/^[A-Z]{2}$/.test(iso2) || typeof country.name !== 'string' || !country.name) {
     throw new Error(`Dataset country is missing a valid ISO2 code or name: ${country.id}`)
   }
-  if (!supportedCountries.has(iso2)) return
-
   await appendRows('countries', [
     [
       countryId,
@@ -187,7 +169,7 @@ async function importCountry(value: unknown): Promise<void> {
   const stateRows: SqlValue[][] = []
   const cityRows: SqlValue[][] = []
   for (const state of states) {
-    const stateId = stableUlid(datasetId(state.id))
+    const stateId = stableLocationUuid('state', datasetId(state.id))
     const stateName = requiredText(state.name, 'a state name')
     stateRows.push([
       stateId,
@@ -203,12 +185,12 @@ async function importCountry(value: unknown): Promise<void> {
     for (const city of stateCities) {
       const cityName = requiredText(city.name, 'a city name')
       cityRows.push([
-        stableUlid(datasetId(city.id)),
+        stableLocationUuid('city', datasetId(city.id)),
         stateId,
         countryId,
         cityName,
-        coordinate(city.latitude),
-        coordinate(city.longitude),
+        coarseCoordinate(city.latitude),
+        coarseCoordinate(city.longitude),
         optionalText(city.timezone) ?? optionalText(state.timezone),
         population(city.population),
       ])
@@ -224,14 +206,14 @@ async function importCountry(value: unknown): Promise<void> {
     const cityStateId =
       city.state_id === undefined || city.state_id === null || city.state_id === ''
         ? null
-        : stableUlid(datasetId(city.state_id))
+        : stableLocationUuid('state', datasetId(city.state_id))
     cityRows.push([
-      stableUlid(datasetId(city.id)),
+      stableLocationUuid('city', datasetId(city.id)),
       cityStateId,
       countryId,
       cityName,
-      coordinate(city.latitude),
-      coordinate(city.longitude),
+      coarseCoordinate(city.latitude),
+      coarseCoordinate(city.longitude),
       optionalText(city.timezone),
       population(city.population),
     ])

@@ -1,13 +1,14 @@
 import { and, eq, sql } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
 import { isSameOriginRequest } from '../../../../server/auth/access'
+import { hasAgeConfirmation, getOnboardingUser } from '../../../../server/auth/onboarding-user'
+import { isAdultOnDate } from '../../../../server/auth-helpers'
 import { getAuthDatabase } from '../../../../server/db/auth-runtime'
 import { photos, profiles } from '../../../../server/db/schema'
 import { PhotoInputError, processPhoto } from '../../../../server/photo-processing'
 import { createModerationProvider } from '../../../../server/photo-moderation'
 import { serializePhotos, type ProfilePhotoRecord } from '../../../../server/profile-serializer'
 import { createSupabaseAdminClient } from '../../../../server/supabase/admin'
-import { createSupabaseServerClient } from '../../../../server/supabase/server'
 import { enforceRateLimit } from '../../../../server/upstash-rate-limit'
 
 export const runtime = 'nodejs'
@@ -74,11 +75,16 @@ export async function POST(request: Request) {
       { status: 403 },
     )
   }
-
-  const supabase = await createSupabaseServerClient({ writable: true })
-  const { data: authData, error: authError } = await supabase.auth.getUser()
-  const user = authData.user
-  if (authError || !user) {
+  if (!hasAgeConfirmation(request)) {
+    return NextResponse.json(
+      { error: 'Confirm that you are 18 or older before uploading photos.' },
+      { status: 403 },
+    )
+  }
+  const auth = await getOnboardingUser(request)
+  if (auth.response) return auth.response
+  const userId = auth.userId
+  if (!userId) {
     return NextResponse.json({ error: 'Sign in to upload photos.' }, { status: 401 })
   }
 
@@ -89,20 +95,26 @@ export async function POST(request: Request) {
       { name: 'minute', limit: 6, windowSeconds: 60 },
       { name: 'hour', limit: 30, windowSeconds: 3600 },
     ],
-    user.id,
+    userId,
   )
   if (rateLimitResponse) return rateLimitResponse
 
   const db = getAuthDatabase()
   const [profile] = await db
-    .select({ status: profiles.status })
+    .select({ status: profiles.status, dateOfBirth: profiles.dateOfBirth })
     .from(profiles)
-    .where(eq(profiles.id, user.id))
+    .where(eq(profiles.id, userId))
     .limit(1)
   if (!profile || profile.status !== 'pending') {
     return NextResponse.json(
       { error: 'Photos can only be uploaded during onboarding.' },
       { status: 409 },
+    )
+  }
+  if (!profile.dateOfBirth || !isAdultOnDate(profile.dateOfBirth)) {
+    return NextResponse.json(
+      { error: 'Confirm that you are 18 or older before uploading photos.' },
+      { status: 403 },
     )
   }
 
@@ -138,8 +150,8 @@ export async function POST(request: Request) {
   const moderationStatus = await createModerationProvider().review(processed.full)
 
   const photoId = crypto.randomUUID()
-  const storageKey = `${user.id}/${photoId}.webp`
-  const thumbnailKey = `${user.id}/${photoId}-thumb.webp`
+  const storageKey = `${userId}/${photoId}.webp`
+  const thumbnailKey = `${userId}/${photoId}-thumb.webp`
   const storage = createSupabaseAdminClient().storage.from('photos')
   const uploadedKeys: string[] = []
   let photoInserted = false
@@ -166,11 +178,11 @@ export async function POST(request: Request) {
     uploadedKeys.push(thumbnailKey)
 
     const result = await db.transaction(async (tx) => {
-      await tx.execute(sql`SELECT "id" FROM "public"."profiles" WHERE "id" = ${user.id} FOR UPDATE`)
+      await tx.execute(sql`SELECT "id" FROM "public"."profiles" WHERE "id" = ${userId} FOR UPDATE`)
       const [lockedProfile] = await tx
         .select({ status: profiles.status })
         .from(profiles)
-        .where(eq(profiles.id, user.id))
+        .where(eq(profiles.id, userId))
         .limit(1)
       if (!lockedProfile || lockedProfile.status !== 'pending') {
         throw new UploadRequestError('Photos can only be uploaded during onboarding.', 409)
@@ -179,7 +191,7 @@ export async function POST(request: Request) {
       const [countRow] = await tx
         .select({ count: sql<number>`count(*)::int` })
         .from(photos)
-        .where(eq(photos.userId, user.id))
+        .where(eq(photos.userId, userId))
       const position = Number(countRow?.count ?? 0)
       if (position >= MAX_PHOTOS) {
         throw new UploadRequestError('You can add up to 6 photos.', 400)
@@ -189,7 +201,7 @@ export async function POST(request: Request) {
         .insert(photos)
         .values({
           id: photoId,
-          userId: user.id,
+          userId,
           storageKey,
           position,
           width: processed.width,
@@ -213,23 +225,23 @@ export async function POST(request: Request) {
     photoInserted = true
     insertedPosition = photo.position
     const photoRecord: ProfilePhotoRecord = photo
-    const [serializedPhoto] = await serializePhotos([photoRecord], user.id, user.id)
+    const [serializedPhoto] = await serializePhotos([photoRecord], userId, userId)
     return NextResponse.json({ photo: serializedPhoto, photoCount }, { status: 201 })
   } catch (error) {
     if (photoInserted && insertedPosition !== null) {
       await db.transaction(async (tx) => {
         await tx.execute(
-          sql`SELECT "id" FROM "public"."profiles" WHERE "id" = ${user.id} FOR UPDATE`,
+          sql`SELECT "id" FROM "public"."profiles" WHERE "id" = ${userId} FOR UPDATE`,
         )
-        await tx.delete(photos).where(and(eq(photos.id, photoId), eq(photos.userId, user.id)))
+        await tx.delete(photos).where(and(eq(photos.id, photoId), eq(photos.userId, userId)))
         await tx
           .update(photos)
           .set({ position: sql`-${photos.position} - 1` })
-          .where(and(eq(photos.userId, user.id), sql`${photos.position} > ${insertedPosition}`))
+          .where(and(eq(photos.userId, userId), sql`${photos.position} > ${insertedPosition}`))
         await tx
           .update(photos)
           .set({ position: sql`-${photos.position} - 2` })
-          .where(and(eq(photos.userId, user.id), sql`${photos.position} < 0`))
+          .where(and(eq(photos.userId, userId), sql`${photos.position} < 0`))
       })
     }
     if (uploadedKeys.length) {

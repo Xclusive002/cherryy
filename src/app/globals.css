@@ -725,11 +725,484 @@ a {
   }
 }
 
-.onboarding-success {
-  margin-top: 2rem;
-  color: #252044;
-  font-weight: 600;
+.onboarding-wizard-panel {
+  width: min(100%, 58rem);
+}
+
+.onboarding-wizard {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.onboarding-progress {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.onboarding-progress-copy {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.4rem 1rem;
+  color: var(--paper-muted);
+  font-size: 0.875rem;
+}
+
+.onboarding-progress-track {
+  height: 0.45rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--orchid) 20%, var(--paper));
+}
+
+.onboarding-progress-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ultramarine);
+  transition: width 180ms ease;
+}
+
+.onboarding-step-heading {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.onboarding-step-heading .home-eyebrow {
+  margin: 0 !important;
+}
+
+.onboarding-step-heading > p:last-child {
+  max-width: 42rem;
+  margin: 0;
+  color: var(--paper-ink);
   line-height: 1.5;
+}
+
+.onboarding-loading,
+.onboarding-load-error {
+  margin: 1.5rem 0 0;
+  color: var(--paper-ink);
+  line-height: 1.5;
+}
+
+.onboarding-load-error {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+}
+
+.onboarding-form {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.onboarding-field {
+  display: grid;
+  gap: 0.45rem;
+  color: var(--paper-ink);
+  font-weight: 650;
+}
+
+.onboarding-field input,
+.onboarding-field select,
+.onboarding-field textarea {
+  width: 100%;
+  min-height: 2.875rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--orchid);
+  border-radius: var(--radius-small);
+  color: var(--ink);
+  background: color-mix(in srgb, var(--paper) 84%, var(--mist));
+  font: inherit;
+}
+
+.onboarding-field textarea {
+  min-height: 7rem;
+  resize: vertical;
+}
+
+.onboarding-field small {
+  color: var(--paper-muted);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.onboarding-fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.onboarding-fieldset legend {
+  margin-bottom: 0.65rem;
+  color: var(--paper-ink);
+  font-weight: 700;
+}
+
+.onboarding-choice-grid,
+.onboarding-day-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.onboarding-check {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--orchid) 45%, var(--paper));
+  border-radius: 999px;
+  color: var(--paper-ink);
+  cursor: pointer;
+}
+
+.onboarding-check input,
+.onboarding-tag input,
+.onboarding-intent-option input {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--ultramarine);
+}
+
+.onboarding-range-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.onboarding-intent-options {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.onboarding-intent-option {
+  display: flex;
+  min-height: 4rem;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid color-mix(in srgb, var(--orchid) 40%, var(--paper));
+  border-radius: 0.75rem 0.75rem 0.25rem 0.75rem;
+  color: var(--paper-ink);
+  cursor: pointer;
+}
+
+.onboarding-intent-option.is-selected {
+  border-color: var(--ultramarine);
+  background: color-mix(in srgb, var(--ultramarine) 10%, var(--paper));
+}
+
+.onboarding-intent-option span {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.onboarding-intent-option small {
+  color: var(--paper-muted);
+  line-height: 1.4;
+}
+
+.onboarding-tag-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.onboarding-tag {
+  position: relative;
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  padding: 0.45rem 0.85rem;
+  border: 1px solid color-mix(in srgb, var(--orchid) 42%, var(--paper));
+  border-radius: 999px;
+  color: var(--paper-ink);
+  cursor: pointer;
+}
+
+.onboarding-tag input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.onboarding-tag:has(input:checked) {
+  border-color: var(--ultramarine);
+  color: var(--paper);
+  background: var(--ultramarine);
+}
+
+.onboarding-tag:has(input:focus-visible) {
+  outline: 3px solid var(--ultramarine);
+  outline-offset: 3px;
+}
+
+.onboarding-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: 0.75rem;
+}
+
+.onboarding-photo {
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--orchid) 35%, var(--paper));
+  border-radius: 0.2rem 0.8rem 0.2rem 0.2rem;
+  background: color-mix(in srgb, var(--paper) 80%, var(--mist));
+}
+
+.onboarding-photo img,
+.onboarding-photo-rejected {
+  display: block;
+  width: 100%;
+  height: 10rem;
+  object-fit: cover;
+  background: var(--paper-muted);
+}
+
+.onboarding-photo-rejected {
+  display: grid;
+  place-items: center;
+  padding: 0.75rem;
+  color: var(--paper-ink);
+  text-align: center;
+}
+
+.onboarding-photo-status {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  padding: 0.4rem 0.55rem;
+  color: var(--paper-ink);
+  font-size: 0.8rem;
+}
+
+.onboarding-photo-status button,
+.onboarding-back,
+.location-retry-button {
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--orchid);
+  border-radius: 999px;
+  color: var(--ultramarine);
+  background: transparent;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.onboarding-photo-upload {
+  display: grid;
+  min-height: 5rem;
+  align-content: center;
+  gap: 0.25rem;
+  padding: 1rem;
+  border: 1px dashed var(--orchid);
+  border-radius: 0.75rem 0.75rem 0.25rem 0.75rem;
+  color: var(--paper-ink);
+  cursor: pointer;
+}
+
+.onboarding-photo-upload span {
+  font-weight: 700;
+}
+
+.onboarding-photo-upload small,
+.onboarding-inline-note {
+  color: var(--paper-muted);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.onboarding-photo-upload input {
+  max-width: 100%;
+  margin-top: 0.35rem;
+  color: var(--paper-ink);
+}
+
+.onboarding-review {
+  padding: 1rem 1.1rem;
+  border-left: 3px solid var(--orchid);
+  color: var(--paper-ink);
+  background: color-mix(in srgb, var(--paper) 82%, var(--mist));
+}
+
+.onboarding-review p {
+  margin: 0.35rem 0;
+}
+
+.onboarding-review p:first-child {
+  font-family: var(--typeface-display);
+  font-size: 1.5rem;
+}
+
+.onboarding-back {
+  justify-self: start;
+  border-color: transparent;
+  padding-inline: 0.5rem;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.onboarding-back:disabled,
+.onboarding-photo-status button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.onboarding-error {
+  margin-top: 0;
+  color: var(--ink) !important;
+}
+
+.location-picker {
+  display: grid;
+  gap: 1rem;
+  padding-top: 0.5rem;
+  color: var(--paper-ink);
+}
+
+.location-picker-heading .eyebrow {
+  margin: 0 0 0.35rem;
+  color: var(--orchid);
+  font-weight: 700;
+}
+
+.location-picker-heading h2 {
+  margin: 0;
+  font-family: var(--typeface-display);
+  font-size: 1.6rem;
+  letter-spacing: -0.04em;
+}
+
+.location-picker-heading > p:last-child {
+  margin: 0.45rem 0 0;
+  line-height: 1.45;
+}
+
+.location-fields {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.location-field {
+  position: relative;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.location-field label {
+  font-weight: 650;
+}
+
+.location-field input {
+  width: 100%;
+  min-height: 2.875rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--orchid);
+  border-radius: var(--radius-small);
+  color: var(--ink);
+  background: var(--paper);
+  font: inherit;
+}
+
+.location-options {
+  position: absolute;
+  z-index: 4;
+  top: calc(100% + 0.2rem);
+  right: 0;
+  left: 0;
+  max-height: 15rem;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0.25rem;
+  border: 1px solid var(--orchid);
+  border-radius: 0.5rem;
+  background: var(--paper);
+  list-style: none;
+}
+
+.location-option {
+  display: grid;
+  min-height: 2.75rem;
+  align-content: center;
+  gap: 0.15rem;
+  padding: 0.45rem 0.65rem;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.location-option.is-active,
+.location-option:hover {
+  background: color-mix(in srgb, var(--orchid) 15%, var(--paper));
+}
+
+.location-option.is-unavailable {
+  color: var(--paper-muted);
+  cursor: not-allowed;
+}
+
+.location-option small,
+.location-results-note {
+  color: var(--paper-muted);
+  font-size: 0.85rem;
+}
+
+.location-current-button,
+.location-save-button {
+  min-height: 2.875rem;
+  padding: 0.65rem 1rem;
+  border: 1px solid var(--ultramarine);
+  border-radius: 999px;
+  color: var(--ultramarine);
+  background: transparent;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.location-save-button {
+  justify-self: start;
+  min-width: 11rem;
+  color: var(--paper);
+  background: var(--ultramarine);
+}
+
+.location-selected {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.75rem 0;
+}
+
+.location-selected p,
+.location-selected span {
+  margin: 0;
+  color: var(--paper-muted);
+  font-size: 0.875rem;
+}
+
+.location-error {
+  margin: 0;
+  color: var(--orchid);
+  font-weight: 600;
+}
+
+.location-empty-state {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onboarding-progress-track span {
+    transition: none;
+  }
 }
 
 .logout-actions {

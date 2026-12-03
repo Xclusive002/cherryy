@@ -30,8 +30,13 @@ export default async function AppPage() {
     .from(profiles)
     .where(eq(profiles.id, data.user.id))
     .limit(1)
-  if (!profile || !profile.dateOfBirth) redirect('/onboarding')
+  if (!profile) redirect('/?error=profile-unavailable')
   if (profile.status === 'banned') redirect('/?error=account-unavailable')
+  if (profile.status === 'inactive') redirect('/?error=account-unavailable')
+  if (!profile.dateOfBirth || !profile.onboardingDoneAt || profile.status === 'pending') {
+    redirect('/onboarding')
+  }
+  if (profile.status !== 'active') redirect('/?error=account-unavailable')
 
   return (
     <main className="onboarding-screen">
@@ -41,16 +46,10 @@ export default async function AppPage() {
       <section className="onboarding-panel" aria-labelledby="app-title">
         <p className="home-eyebrow">You are signed in</p>
         <h1 id="app-title">Welcome to Cherryy.</h1>
-        <p>
-          {profile.onboardingDoneAt
-            ? 'Your profile is ready.'
-            : 'Your age is confirmed. Your profile stays private until setup is complete.'}
-        </p>
-        {profile.onboardingDoneAt && (
-          <Link className="home-action" href="/matches">
-            Open your matches
-          </Link>
-        )}
+        <p>Your profile is ready.</p>
+        <Link className="home-action" href="/matches">
+          Open your matches
+        </Link>
         <LogoutButton />
         <Link className="home-action" href="/profile">
           Profile and verification

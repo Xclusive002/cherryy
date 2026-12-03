@@ -42,17 +42,17 @@ approved.
 
 ## File-by-file move list
 
-| Area              | Current location and action                                                                                                                                                                       |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Next.js shell     | `src/app/layout.tsx`, `src/app/globals.css`, route groups under `src/app/`, `src/proxy.ts`, `src/app/icon.svg`, and `src/app/opengraph-image.tsx` provide the new app shell and protected routes. |
-| API compatibility | `src/app/api/[...path]/route.ts` forwards legacy API requests to `src/server/index.ts`; native handlers cover authentication, matching, photos, and chat.                                         |
-| Configuration     | `next.config.ts`, `postcss.config.mjs`, `tsconfig.json`, `vercel.json`, and `src/env.ts` replace Vite/Wrangler application configuration and validate environment variables.                      |
-| Database          | `src/server/db/schema.ts`, `drizzle.config.ts`, and `drizzle/` define the Postgres direction. The old D1 migration history was removed; review the new migration SQL before applying it anywhere. |
-| Service adapters  | `src/server/platform.ts` maps database, private storage, cache, realtime control broadcasts, and queues to Supabase/Upstash services.                                                             |
-| Runtime code      | `src/server/` retains Hono handlers and many D1-shaped queries. Native chat routes use Drizzle/Postgres; migrate and test remaining routes before production.                                     |
-| Legacy UI         | `src/client/` contains the Cloudflare-era React application. It is not currently connected to the Next.js App Router and needs deliberate screen-by-screen porting.                               |
-| Location seed     | `scripts/seed-locations.ts` now targets Postgres using `DIRECT_URL` or `DATABASE_URL`; test against a disposable local Supabase database before use.                                              |
-| Deployment and CI | `.github/workflows/pr.yml` runs typecheck, lint, and tests. Configure Vercel deployment in the Vercel project; do not restore the retired Wrangler deploy workflow.                               |
+| Area              | Current location and action                                                                                                                                                                                                    |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Next.js shell     | `src/app/layout.tsx`, `src/app/globals.css`, route groups under `src/app/`, `src/proxy.ts`, `src/app/icon.svg`, and `src/app/opengraph-image.tsx` provide the new app shell and protected routes.                              |
+| API compatibility | `src/app/api/[...path]/route.ts` forwards legacy API requests to `src/server/index.ts`; native handlers cover authentication, matching, photos, and chat.                                                                      |
+| Configuration     | `next.config.ts`, `postcss.config.mjs`, `tsconfig.json`, `vercel.json`, and `src/env.ts` replace Vite/Wrangler application configuration and validate environment variables.                                                   |
+| Database          | `src/server/db/schema.ts`, `drizzle.config.ts`, and `drizzle/` define the Postgres direction. The old D1 migration history was removed; review the new migration SQL before applying it anywhere.                              |
+| Service adapters  | `src/server/platform.ts` maps database, private storage, cache, realtime control broadcasts, and queues to Supabase/Upstash services.                                                                                          |
+| Runtime code      | `src/server/` retains Hono handlers and many D1-shaped queries. Native chat routes use Drizzle/Postgres; migrate and test remaining routes before production.                                                                  |
+| Legacy UI         | `src/client/` contains the Cloudflare-era React application. It is not currently connected to the Next.js App Router and needs deliberate screen-by-screen porting.                                                            |
+| Location seed     | Production location choices use the compact `drizzle/supabase-location-seed.sql` in Supabase SQL Editor (worldwide countries and up to five major cities each); `scripts/seed-locations.ts` is optional for local development. |
+| Deployment and CI | `.github/workflows/pr.yml` runs typecheck, lint, and tests. Configure Vercel deployment in the Vercel project; do not restore the retired Wrangler deploy workflow.                                                            |
 
 ## Risks and cutover requirements
 

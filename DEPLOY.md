@@ -90,6 +90,17 @@ project's **SQL Editor**, and run it once. The script applies migrations
 if it detects the base Cherryy schema, so do not use it to update an existing
 database.
 
+After the schema exists, open `drizzle/supabase-location-seed.sql`, copy its
+full contents into the production project's **Supabase SQL Editor** as one
+query, and run it. Do not rerun the schema bootstrap. The compact seed is about
+325 KB and idempotently adds country choices worldwide, up to five major
+mapped cities per country, and only the regions needed for those cities. It
+prioritizes African countries, with Nigeria first in the picker; the initial
+picker choices are African, while typing searches worldwide. This is a
+major-city starter set, not an exhaustive city directory. It does not need
+`DIRECT_URL`; the local `pnpm db:seed-locations` command is optional for local
+development.
+
 To set up local development variables after linking the project:
 
 ```powershell

@@ -46,10 +46,11 @@ Open `http://localhost:3000` and verify
 ## Environment and database
 
 `.env.example` lists the variables and their source. `DATABASE_URL` is the
-Supabase pooled connection; `DIRECT_URL` is for migrations and the location
-seed. Vercel's direct Git deployments do not apply database migrations. Review
+Supabase pooled connection; `DIRECT_URL` is only for local Drizzle migrations.
+Vercel's direct Git deployments do not apply database migrations. Review
 migration SQL and apply migrations from a trusted local shell before deploying
-code that depends on them.
+code that depends on them. Location data can be loaded in Supabase SQL Editor
+without a database URL.
 Migrations `0006` and `0007` add the protected cron state/deletion queue and
 report-resolution timestamps used by scheduled cleanup.
 `BLOCKED_COUNTRIES` and their notice text require legal review before launch.
@@ -163,14 +164,23 @@ onboarding state, including their own `emailVerified` status.
 ```powershell
 pnpm db:generate
 pnpm db:migrate
-pnpm db:seed-locations
 ```
+
+For production location choices, open `drizzle/supabase-location-seed.sql` and
+run its full contents as one query in Supabase **SQL Editor** after the schema
+exists. The compact seed is about 325 KB: it adds countries worldwide, up to
+five major mapped cities per country, and only the regions needed for those
+cities. It prioritizes African countries, with Nigeria first in the picker;
+the initial picker choices are African, while typing searches worldwide. This
+is a major-city starter set, not an exhaustive city directory. No direct
+database URL is needed.
 
 Only run database commands when the selected local or remote connection string
 is explicit and verified. For production, set `DIRECT_URL` locally to the
 confirmed Supabase direct connection string, review pending migrations and
 confirm backup/PITR recovery before running `pnpm db:migrate`. Vercel builds
-never run migrations.
+never run migrations. `pnpm db:seed-locations` remains available for local
+development when a local database URL is configured.
 
 ## Checks
 

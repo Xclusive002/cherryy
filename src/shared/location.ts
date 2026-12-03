@@ -38,29 +38,53 @@ export type CountryChoice = z.infer<typeof countrySchema>
 export type StateChoice = z.infer<typeof stateSchema>
 export type CityChoice = z.infer<typeof citySchema>
 
-export const SUPPORTED_AFRICAN_COUNTRY_CODES = [
+export const PRIORITY_AFRICAN_COUNTRY_CODES = [
+  'NG',
+  'GH',
+  'ZA',
+  'CM',
   'DZ',
   'AO',
   'BJ',
   'BW',
-  'CM',
   'CD',
   'EG',
   'ET',
-  'GH',
   'CI',
   'KE',
   'MG',
   'MA',
   'MZ',
   'NA',
-  'NG',
   'RW',
   'SN',
-  'ZA',
   'TZ',
   'TN',
   'UG',
   'ZM',
   'ZW',
 ] as const
+
+const priorityAfricanCountryCodeSet = new Set<string>(PRIORITY_AFRICAN_COUNTRY_CODES)
+const priorityAfricanCountryRank = new Map<string, number>(
+  PRIORITY_AFRICAN_COUNTRY_CODES.map((code, index) => [code, index]),
+)
+
+export function filterCountryChoices(countries: CountryChoice[], query: string): CountryChoice[] {
+  const normalizedQuery = query.trim().toLocaleLowerCase()
+  const matches = countries.filter(
+    (country) =>
+      country.name.toLocaleLowerCase().includes(normalizedQuery) ||
+      country.iso2.toLocaleLowerCase().includes(normalizedQuery),
+  )
+
+  if (normalizedQuery) return matches
+
+  return matches
+    .filter((country) => priorityAfricanCountryCodeSet.has(country.iso2))
+    .sort(
+      (left, right) =>
+        (priorityAfricanCountryRank.get(left.iso2) ?? 0) -
+        (priorityAfricanCountryRank.get(right.iso2) ?? 0),
+    )
+}

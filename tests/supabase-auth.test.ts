@@ -132,6 +132,28 @@ describe('Supabase authentication', () => {
     expect(authMocks.createServerClient).not.toHaveBeenCalled()
   })
 
+  it('uses the signed pending signup ticket for onboarding writes without a session', async () => {
+    const userId = 'f281f3b2-c36a-4a46-92c7-81e64c0a6010'
+    const { createPendingSignupTicket, PENDING_SIGNUP_COOKIE } =
+      await import('../src/server/auth/pending-signup')
+    const { getOnboardingUser } = await import('../src/server/auth/onboarding-user')
+    authMocks.getUser.mockResolvedValue({
+      data: { user: null },
+      error: { message: 'No session' },
+    })
+
+    const auth = await getOnboardingUser(
+      new Request('http://localhost:3000/api/me/onboarding', {
+        headers: {
+          Cookie: `${PENDING_SIGNUP_COOKIE}=${createPendingSignupTicket(userId)}`,
+        },
+      }),
+    )
+
+    expect(auth.userId).toBe(userId)
+    expect(auth.response).toBeNull()
+  })
+
   it('redirects protected pages to the age confirmation and then sign-in', () => {
     expect(
       protectedRedirect('/app/messages', {
@@ -260,7 +282,7 @@ describe('Supabase authentication', () => {
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({
       user: { id: 'auth-user-id', email: 'adult@example.com', emailVerified: false },
-      onboarding: { status: 'pending', step: 'profile', stepNumber: 2, complete: false },
+      onboarding: { status: 'pending', step: 'location', stepNumber: 2, complete: false },
     })
   })
 
@@ -626,6 +648,46 @@ describe('Supabase authentication', () => {
     expect(authMocks.signOut).toHaveBeenCalledWith({ scope: 'local' })
   })
 
+  it('saves an adult DOB and returns the next onboarding step', async () => {
+    authMocks.getUser.mockResolvedValue({
+      data: { user: { id: 'auth-user-id' } },
+      error: null,
+    })
+    authMocks.getAuthDatabase.mockReturnValue({
+      select: () => ({
+        from: () => ({
+          where: () => ({
+            limit: async () => [{ status: 'pending', emailVerifiedAt: null }],
+          }),
+        }),
+      }),
+      update: () => ({
+        set: () => ({
+          where: async () => undefined,
+        }),
+      }),
+    })
+
+    const { POST } = await import('../src/app/api/me/onboarding/route')
+    const response = await POST(
+      new NextRequest('http://localhost:3000/api/me/onboarding', {
+        method: 'POST',
+        headers: {
+          Origin: 'http://localhost:3000',
+          'Content-Type': 'application/json',
+          Cookie: 'cherryy_age_confirmed=1',
+        },
+        body: JSON.stringify({ dob: '1990-01-01' }),
+      }),
+    )
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      ageConfirmed: true,
+      next: 'profile',
+    })
+  })
+
   it('deletes the pending signup when its pre-verification DOB check fails', async () => {
     const userId = 'f281f3b2-c36a-4a46-92c7-81e64c0a6010'
     const { createPendingSignupTicket, PENDING_SIGNUP_COOKIE } =
@@ -659,5 +721,23 @@ describe('Supabase authentication', () => {
     expect(authMocks.deleteUser).toHaveBeenCalledWith(userId)
     expect(authMocks.signOut).not.toHaveBeenCalled()
     expect(response.headers.get('set-cookie')).toContain('Max-Age=0')
+  })
+
+  it('does not expose onboarding state without a signed-in or pending account', async () => {
+    authMocks.getUser.mockResolvedValue({
+      data: { user: null },
+      error: { message: 'No session' },
+    })
+
+    const { GET } = await import('../src/app/api/me/onboarding/route')
+    const response = await GET(
+      new NextRequest('http://localhost:3000/api/me/onboarding', {
+        headers: { Cookie: 'cherryy_age_confirmed=1' },
+      }),
+    )
+
+    expect(response.status).toBe(401)
+    expect(await response.json()).toEqual({ error: 'Sign in to continue onboarding.' })
+    expect(authMocks.getAuthDatabase).not.toHaveBeenCalled()
   })
 })

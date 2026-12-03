@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { profiles } from '../../../server/db/schema'
 import { getAuthDatabase } from '../../../server/db/auth-runtime'
 import { createSupabaseServerClient } from '../../../server/supabase/server'
+import { resolveOnboardingStep } from '../../../shared/onboarding-flow'
 
 export const runtime = 'nodejs'
 
@@ -63,7 +64,11 @@ export async function GET() {
     },
     onboarding: {
       status: profile.status,
-      step: profile.onboardingDoneAt ? 'complete' : profile.dateOfBirth ? 'profile' : 'dob',
+      step: resolveOnboardingStep(
+        profile.onboardingStep,
+        Boolean(profile.dateOfBirth),
+        Boolean(profile.onboardingDoneAt),
+      ),
       stepNumber: profile.onboardingStep,
       complete: profile.onboardingDoneAt !== null,
     },

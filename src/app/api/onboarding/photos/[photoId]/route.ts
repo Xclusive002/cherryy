@@ -2,6 +2,8 @@ import { and, eq, sql } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { isSameOriginRequest } from '../../../../../server/auth/access'
+import { hasAgeConfirmation, getOnboardingUser } from '../../../../../server/auth/onboarding-user'
+import { isAdultOnDate } from '../../../../../server/auth-helpers'
 import { getAuthDatabase } from '../../../../../server/db/auth-runtime'
 import { photos, profiles } from '../../../../../server/db/schema'
 import { serializePhotos, type ProfilePhotoRecord } from '../../../../../server/profile-serializer'
@@ -105,22 +107,45 @@ export async function DELETE(request: Request, context: RouteContext) {
       { status: 403 },
     )
   }
+  if (!hasAgeConfirmation(request)) {
+    return NextResponse.json(
+      { error: 'Confirm that you are 18 or older before removing photos.' },
+      { status: 403 },
+    )
+  }
   const { photoId } = await context.params
   if (!z.string().uuid().safeParse(photoId).success) {
     return NextResponse.json({ error: 'That photo is not available.' }, { status: 404 })
   }
-  const supabase = await createSupabaseServerClient({ writable: true })
-  const { data, error } = await supabase.auth.getUser()
-  const user = data.user
-  if (error || !user) {
+  const auth = await getOnboardingUser(request)
+  if (auth.response) return auth.response
+  const userId = auth.userId
+  if (!userId) {
     return NextResponse.json({ error: 'Sign in to remove photos.' }, { status: 401 })
   }
 
   const db = getAuthDatabase()
+  const [profile] = await db
+    .select({ status: profiles.status, dateOfBirth: profiles.dateOfBirth })
+    .from(profiles)
+    .where(eq(profiles.id, userId))
+    .limit(1)
+  if (!profile || profile.status !== 'pending') {
+    return NextResponse.json(
+      { error: 'Photos can only be removed during onboarding.' },
+      { status: 409 },
+    )
+  }
+  if (!profile.dateOfBirth || !isAdultOnDate(profile.dateOfBirth)) {
+    return NextResponse.json(
+      { error: 'Confirm that you are 18 or older before removing photos.' },
+      { status: 403 },
+    )
+  }
   const photo = await db.transaction(async (tx) => {
     await tx.execute(sql`
       SELECT "id" FROM public.profiles
-      WHERE "id" = ${user.id}::uuid AND "status" = 'pending'
+      WHERE "id" = ${userId}::uuid AND "status" = 'pending'
       FOR UPDATE
     `)
     const [existing] = await tx
@@ -131,9 +156,7 @@ export async function DELETE(request: Request, context: RouteContext) {
       })
       .from(photos)
       .innerJoin(profiles, eq(profiles.id, photos.userId))
-      .where(
-        and(eq(photos.id, photoId), eq(photos.userId, user.id), eq(profiles.status, 'pending')),
-      )
+      .where(and(eq(photos.id, photoId), eq(photos.userId, userId), eq(profiles.status, 'pending')))
       .limit(1)
     if (!existing) return null
 
@@ -141,11 +164,11 @@ export async function DELETE(request: Request, context: RouteContext) {
     await tx
       .update(photos)
       .set({ position: sql`-${photos.position} - 1` })
-      .where(and(eq(photos.userId, user.id), sql`${photos.position} > ${existing.position}`))
+      .where(and(eq(photos.userId, userId), sql`${photos.position} > ${existing.position}`))
     await tx
       .update(photos)
       .set({ position: sql`-${photos.position} - 2` })
-      .where(and(eq(photos.userId, user.id), sql`${photos.position} < 0`))
+      .where(and(eq(photos.userId, userId), sql`${photos.position} < 0`))
     return existing
   })
 
@@ -166,6 +189,6 @@ export async function DELETE(request: Request, context: RouteContext) {
   const [{ count = 0 } = {}] = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(photos)
-    .where(eq(photos.userId, user.id))
+    .where(eq(photos.userId, userId))
   return NextResponse.json({ ok: true, photoCount: Number(count) })
 }

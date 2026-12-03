@@ -3,6 +3,7 @@ import {
   citySchema,
   countrySchema,
   stateSchema,
+  filterCountryChoices,
   type CityChoice,
   type CountryChoice,
   type StateChoice,
@@ -115,6 +116,13 @@ export default function LocationPicker({
   const [latestExpiryDate] = useState(() =>
     new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
   )
+  const [countryLoadVersion, setCountryLoadVersion] = useState(0)
+
+  function retryCountries() {
+    setIsLoading(true)
+    setError('')
+    setCountryLoadVersion((version) => version + 1)
+  }
 
   useEffect(() => {
     let active = true
@@ -131,7 +139,7 @@ export default function LocationPicker({
     return () => {
       active = false
     }
-  }, [])
+  }, [countryLoadVersion])
 
   useEffect(() => {
     if (!country || step !== 'city') return
@@ -162,12 +170,7 @@ export default function LocationPicker({
   }, [country, state, step, cityQuery])
 
   const filteredCountries = useMemo(() => {
-    const query = countryQuery.trim().toLocaleLowerCase()
-    return countries.filter(
-      (item) =>
-        item.name.toLocaleLowerCase().includes(query) ||
-        item.iso2.toLocaleLowerCase().includes(query),
-    )
+    return filterCountryChoices(countries, countryQuery)
   }, [countries, countryQuery])
   const filteredStates = useMemo(() => {
     const query = stateQuery.trim().toLocaleLowerCase()
@@ -304,6 +307,18 @@ export default function LocationPicker({
     if (step === 'city' && city) return null
     if (isLoading) return <p className="location-results-note">Finding places...</p>
     if (!options.length) {
+      if (step === 'country' && countries.length === 0) {
+        return (
+          <div className="location-empty-state">
+            <p className="location-results-note">
+              {error || 'Location choices are not available yet.'}
+            </p>
+            <button type="button" className="location-retry-button" onClick={retryCountries}>
+              Try again
+            </button>
+          </div>
+        )
+      }
       return (
         <p className="location-results-note">
           {step === 'city' && cityQuery.length < 2
@@ -314,7 +329,12 @@ export default function LocationPicker({
     }
 
     return (
-      <ul className="location-options" role="listbox" aria-label={`${step} results`}>
+      <ul
+        id="location-options"
+        className="location-options"
+        role="listbox"
+        aria-label={`${step} results`}
+      >
         {options.map((option, index) => {
           const label = isCity(option)
             ? formatCity(option)
@@ -360,7 +380,7 @@ export default function LocationPicker({
       <div className="location-picker-heading">
         <p className="eyebrow">Set the scene</p>
         <h2>Where are you tonight?</h2>
-        <p>Pick a city in an available African country. Your exact location stays private.</p>
+        <p>Choose your city anywhere in the world. Your exact location stays private.</p>
       </div>
 
       <button
@@ -393,6 +413,11 @@ export default function LocationPicker({
             }}
             onKeyDown={onListKeyDown}
           />
+          {step === 'country' && !countryQuery.trim() && countries.length > 0 && (
+            <p className="location-results-note">
+              African countries appear first. Type a country name to search worldwide.
+            </p>
+          )}
           {step === 'country' && renderOptions()}
         </div>
 

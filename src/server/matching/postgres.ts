@@ -319,11 +319,15 @@ export async function buildCandidatePool(
 export async function rebuildFeedQueue(
   actorId: string,
   nowSeconds = Math.floor(Date.now() / 1000),
+  reportStage?: (stage: string) => void,
 ): Promise<number> {
+  reportStage?.('load-actor')
   const actor = await loadMatchUser(actorId, nowSeconds)
   if (!actor) return 0
 
+  reportStage?.('retrieve-candidates')
   const candidates = await buildCandidatePool(actorId, nowSeconds)
+  reportStage?.('score-candidates')
   const scored = candidates.map((candidate) => {
     const features = matchFeatures(actor, candidate, nowSeconds)
     return {
@@ -334,6 +338,7 @@ export async function rebuildFeedQueue(
     }
   })
   const ranked = rankCandidates(scored, `${actorId}:${nowSeconds}`, matchingConfig.queueSize)
+  reportStage?.('persist-queue')
   const db = getAuthDatabase()
   await db.transaction(async (tx) => {
     await tx.execute(sql`
@@ -352,5 +357,6 @@ export async function rebuildFeedQueue(
       )
     }
   })
+  reportStage?.('complete')
   return ranked.length
 }

@@ -9,6 +9,7 @@ import {
   type StateChoice,
 } from '../shared/location'
 import LoadingIndicator from '../components/loading-indicator'
+import { createSupabaseBrowserClient } from '../server/supabase/browser'
 
 type PickerStep = 'country' | 'state' | 'city'
 type ListOption = CountryChoice | StateChoice | CityChoice
@@ -268,9 +269,17 @@ export default function LocationPicker({
     setError('')
     setIsSaving(true)
     try {
+      const { data: sessionData, error: sessionError } =
+        await createSupabaseBrowserClient().auth.getSession()
+      if (sessionError || !sessionData.session) {
+        throw new Error('Your sign-in session could not be verified. Sign in again to continue.')
+      }
       const ensureResponse = await fetch('/api/geo/ensure-city', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${sessionData.session.access_token}`,
+        },
         body: JSON.stringify({ cityId: city.id }),
       })
       if (!ensureResponse.ok) {

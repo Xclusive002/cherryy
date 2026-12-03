@@ -1878,6 +1878,8 @@ a {
   gap: 0.85rem;
 }
 
+.loading-skeleton-brand,
+.loading-skeleton-page-heading,
 .loading-skeleton-photo,
 .loading-skeleton-bars span {
   display: block;
@@ -1890,6 +1892,41 @@ a {
   max-height: 34rem;
   aspect-ratio: 4 / 5;
   border-radius: var(--radius-photo);
+}
+
+.loading-page {
+  min-height: 100dvh;
+  padding: clamp(1.25rem, 5vw, 4rem);
+  background: var(--ink);
+}
+
+.loading-skeleton--page {
+  width: min(100%, 76rem);
+  margin: 0 auto;
+  gap: clamp(1.5rem, 4vw, 3rem);
+}
+
+.loading-skeleton-brand {
+  width: 7rem;
+  height: 1.75rem;
+  border-radius: var(--radius-control);
+}
+
+.loading-skeleton-page-heading {
+  width: min(82%, 34rem);
+  height: clamp(2.5rem, 8vw, 5rem);
+  border-radius: var(--radius-small);
+}
+
+.loading-skeleton-page-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(12rem, 0.72fr);
+  align-items: center;
+  gap: clamp(1rem, 5vw, 4rem);
+}
+
+.loading-skeleton-page-content .loading-skeleton-photo {
+  position: relative;
 }
 
 .loading-skeleton-bars {
@@ -1973,6 +2010,8 @@ a {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .loading-skeleton-brand,
+  .loading-skeleton-page-heading,
   .loading-skeleton-photo,
   .loading-skeleton-bars span {
     animation: none;
@@ -1984,6 +2023,11 @@ a {
 }
 
 @media (max-width: 699px) {
+  .loading-skeleton-page-content {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+
   .app-shell-header {
     min-height: 4rem;
   }

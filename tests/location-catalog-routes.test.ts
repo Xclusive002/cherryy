@@ -1,18 +1,8 @@
-import { Hono } from 'hono'
 import { describe, expect, it } from 'vitest'
 import type { Env } from '../src/server/env'
 import { geoRoutes } from '../src/server/geo'
-import type { AuthUser } from '../src/server/session'
 
 const env = {} as Env
-const authenticatedUser: AuthUser = {
-  id: '00000000-0000-4000-8000-000000000001',
-  email: 'member@example.com',
-  emailVerified: true,
-  status: 'active',
-  isAdmin: false,
-  profileComplete: true,
-}
 
 describe('bundled location catalog routes', () => {
   it('returns all 37 Nigerian states and more than the first three Lagos cities', async () => {
@@ -60,16 +50,6 @@ describe('bundled location catalog routes', () => {
         return callback(transaction)
       },
     } as unknown as Env['PG']
-    const authenticatedRoutes = new Hono<{
-      Bindings: Env
-      Variables: { user: AuthUser | null }
-    }>()
-    authenticatedRoutes.use('*', async (context, next) => {
-      context.set('user', authenticatedUser)
-      await next()
-    })
-    authenticatedRoutes.route('/api/geo', geoRoutes)
-
     const countriesResponse = await geoRoutes.request('/countries/NG/states', {}, env)
     const states = (await countriesResponse.json()) as Array<{ id: string; name: string }>
     const lagos = states.find((state) => state.name === 'Lagos')
@@ -81,14 +61,27 @@ describe('bundled location catalog routes', () => {
     )
     const cityId = ((await lagosCitiesResponse.json()) as Array<{ id: string }>)[0]?.id
     if (!cityId) throw new Error('The location catalog has no Lagos cities.')
-    const response = await authenticatedRoutes.request(
-      'https://cherry.example/api/geo/ensure-city',
+    const supabase = {
+      auth: {
+        async getUser(token: string) {
+          return {
+            data: { user: token === 'valid-token' ? { id: 'authenticated-user' } : null },
+            error: token === 'valid-token' ? null : new Error('Invalid token'),
+          }
+        },
+      },
+    } as unknown as Env['SUPABASE']
+    const response = await geoRoutes.request(
+      '/ensure-city',
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer valid-token',
+        },
         body: JSON.stringify({ cityId }),
       },
-      { PG: pg } as Env,
+      { PG: pg, SUPABASE: supabase } as Env,
     )
 
     expect(response.status).toBe(200)

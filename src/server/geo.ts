@@ -173,8 +173,18 @@ geoRoutes.get('/cities/:id', (context) => {
 })
 
 geoRoutes.post('/ensure-city', async (context) => {
-  const user = context.get('user')
-  if (!user) return context.json({ error: 'Sign in to save a location.' }, 401)
+  const accessToken = /^Bearer ([^\s]+)$/i.exec(context.req.header('Authorization') ?? '')?.[1]
+  if (!accessToken) return context.json({ error: 'Sign in to save a location.' }, 401)
+
+  try {
+    const { data, error } = await context.env.SUPABASE.auth.getUser(accessToken)
+    if (error || !data.user) return context.json({ error: 'Sign in to save a location.' }, 401)
+  } catch (error) {
+    console.error('Location session validation failed.', {
+      errorName: error instanceof Error ? error.name : 'UnknownError',
+    })
+    return context.json({ error: 'Your sign-in could not be verified. Try again shortly.' }, 503)
+  }
 
   const body = ensureCitySchema.safeParse(await context.req.json().catch(() => null))
   if (!body.success) return context.json({ error: 'Choose a valid city.' }, 400)

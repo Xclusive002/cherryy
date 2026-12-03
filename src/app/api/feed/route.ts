@@ -60,15 +60,22 @@ export async function GET(request: Request) {
       )
     }
 
-    stage = 'queue'
+    stage = 'queue:touch-profile'
     const db = getAuthDatabase()
     await db.update(profiles).set({ updatedAt: new Date() }).where(eq(profiles.id, user.id))
+    stage = 'queue:count'
     const [queueCount] = await db
       .select({ count: sql<number>`count(*)::int` })
       .from(feedQueue)
       .where(eq(feedQueue.userId, user.id))
-    if (Number(queueCount?.count ?? 0) < 20) await rebuildFeedQueue(user.id)
+    if (Number(queueCount?.count ?? 0) < 20) {
+      stage = 'queue:rebuild'
+      await rebuildFeedQueue(user.id, undefined, (rebuildStage) => {
+        stage = `queue:rebuild:${rebuildStage}`
+      })
+    }
 
+    stage = 'queue:read'
     const queue = await db
       .select({ candidateId: feedQueue.candidateId, reasons: feedQueue.reasons })
       .from(feedQueue)
@@ -168,10 +175,20 @@ export async function GET(request: Request) {
 
     return NextResponse.json({ candidates: candidates.filter((candidate) => candidate !== null) })
   } catch (error) {
+    const details =
+      error && typeof error === 'object'
+        ? (error as { code?: unknown; table?: unknown; column?: unknown; constraint?: unknown })
+        : {}
+    const safeIdentifier = (value: unknown) =>
+      typeof value === 'string' && /^[a-zA-Z0-9_.-]{1,80}$/.test(value) ? value : undefined
     console.error('Discovery feed request failed.', {
       requestId,
       stage,
       errorName: error instanceof Error ? error.name : 'UnknownError',
+      databaseCode: safeIdentifier(details.code),
+      databaseTable: safeIdentifier(details.table),
+      databaseColumn: safeIdentifier(details.column),
+      databaseConstraint: safeIdentifier(details.constraint),
     })
     return NextResponse.json(
       {

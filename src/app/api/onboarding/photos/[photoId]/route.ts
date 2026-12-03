@@ -126,13 +126,19 @@ export async function DELETE(request: Request, context: RouteContext) {
 
   const db = getAuthDatabase()
   const [profile] = await db
-    .select({ status: profiles.status, dateOfBirth: profiles.dateOfBirth })
+    .select({
+      status: profiles.status,
+      dateOfBirth: profiles.dateOfBirth,
+      onboardingDoneAt: profiles.onboardingDoneAt,
+    })
     .from(profiles)
     .where(eq(profiles.id, userId))
     .limit(1)
-  if (!profile || profile.status !== 'pending') {
+  const canEditCompletedProfile =
+    profile?.status === 'active' && Boolean(profile.onboardingDoneAt) && Boolean(auth.signedInUser)
+  if (!profile || (profile.status !== 'pending' && !canEditCompletedProfile)) {
     return NextResponse.json(
-      { error: 'Photos can only be removed during onboarding.' },
+      { error: 'Photos can only be removed while setting up or editing your profile.' },
       { status: 409 },
     )
   }
@@ -142,12 +148,21 @@ export async function DELETE(request: Request, context: RouteContext) {
       { status: 403 },
     )
   }
+  let minimumPhotoCountExceeded = false
   const photo = await db.transaction(async (tx) => {
-    await tx.execute(sql`
-      SELECT "id" FROM public.profiles
-      WHERE "id" = ${userId}::uuid AND "status" = 'pending'
-      FOR UPDATE
-    `)
+    await tx.execute(sql`SELECT "id" FROM public.profiles WHERE "id" = ${userId}::uuid FOR UPDATE`)
+    const [lockedProfile] = await tx
+      .select({ status: profiles.status, onboardingDoneAt: profiles.onboardingDoneAt })
+      .from(profiles)
+      .where(eq(profiles.id, userId))
+      .limit(1)
+    const canEditLockedProfile =
+      lockedProfile?.status === 'active' &&
+      Boolean(lockedProfile.onboardingDoneAt) &&
+      Boolean(auth.signedInUser)
+    if (!lockedProfile || (lockedProfile.status !== 'pending' && !canEditLockedProfile)) {
+      return null
+    }
     const [existing] = await tx
       .select({
         id: photos.id,
@@ -156,9 +171,18 @@ export async function DELETE(request: Request, context: RouteContext) {
       })
       .from(photos)
       .innerJoin(profiles, eq(profiles.id, photos.userId))
-      .where(and(eq(photos.id, photoId), eq(photos.userId, userId), eq(profiles.status, 'pending')))
+      .where(and(eq(photos.id, photoId), eq(photos.userId, userId)))
       .limit(1)
     if (!existing) return null
+
+    const [{ count = 0 } = {}] = await tx
+      .select({ count: sql<number>`count(*)::int` })
+      .from(photos)
+      .where(eq(photos.userId, userId))
+    if (canEditLockedProfile && Number(count) <= 2) {
+      minimumPhotoCountExceeded = true
+      return null
+    }
 
     await tx.delete(photos).where(eq(photos.id, photoId))
     await tx
@@ -172,6 +196,12 @@ export async function DELETE(request: Request, context: RouteContext) {
     return existing
   })
 
+  if (minimumPhotoCountExceeded) {
+    return NextResponse.json(
+      { error: 'Keep at least two photos on your completed profile.' },
+      { status: 409 },
+    )
+  }
   if (!photo) return NextResponse.json({ error: 'That photo is not available.' }, { status: 404 })
   const thumbnailKey = photo.storageKey.replace(/\.webp$/, '-thumb.webp')
   const { error: storageError } = await createSupabaseAdminClient()

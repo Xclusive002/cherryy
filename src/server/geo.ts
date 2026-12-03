@@ -10,7 +10,7 @@ const countryIsoSchema = z.string().regex(/^[A-Z]{2}$/)
 const uuidSchema = z.string().uuid()
 const cityListQuerySchema = z.object({
   q: z.string().trim().max(80).default(''),
-  limit: z.coerce.number().int().min(1).max(100).default(30),
+  limit: z.coerce.number().int().min(1).max(5000).default(5000),
 })
 const nearestQuerySchema = z.object({
   lat: z.coerce.number().finite().min(-90).max(90),

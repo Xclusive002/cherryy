@@ -13,6 +13,7 @@ import {
   photos,
   preferences,
   profiles,
+  feedQueue,
   states,
 } from '../../../../server/db/schema'
 import {
@@ -32,6 +33,7 @@ import { createSupabaseAdminClient } from '../../../../server/supabase/admin'
 const dobSchema = z.object({ dob: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) })
 const stepSchema = z.object({
   step: z.enum(['profile', 'location', 'intent', 'vibe', 'photos', 'review']),
+  editing: z.boolean().optional(),
 })
 
 function errorResponse(message: string, status: number) {
@@ -81,6 +83,7 @@ export async function GET(request: NextRequest) {
       ageMax: preferences.ageMax,
       maxDistanceKm: preferences.maxDistanceKm,
       sameCountryOnly: preferences.sameCountryOnly,
+      canHost: preferences.canHost,
       intent: preferences.intent,
       intentNote: preferences.intentNote,
       availabilityMask: preferences.availabilityMask,
@@ -286,6 +289,10 @@ export async function PATCH(request: NextRequest) {
   const body = await request.json().catch(() => null)
   const step = stepSchema.safeParse(body)
   if (!step.success) return errorResponse('Choose a valid onboarding step.', 400)
+  const editing = step.data.editing ?? false
+  if (editing && !auth.signedInUser) {
+    return errorResponse('Sign in before editing your profile.', 401)
+  }
   const db = getAuthDatabase()
   const userId = auth.userId
   const result = await db.transaction(async (tx) => {
@@ -305,23 +312,36 @@ export async function PATCH(request: NextRequest) {
       .limit(1)
     if (!profile)
       return { ok: false as const, status: 404, error: 'Your profile could not be found.' }
-    if ((profile.status !== 'pending' && profile.status !== 'active') || profile.onboardingDoneAt) {
+    const editingCompletedProfile =
+      editing && profile.status === 'active' && Boolean(profile.onboardingDoneAt)
+    if (
+      editing &&
+      (!editingCompletedProfile || !auth.signedInUser || auth.signedInUser.id !== userId)
+    ) {
+      return { ok: false as const, status: 409, error: 'This profile is not available to edit.' }
+    }
+    if (
+      (profile.status !== 'pending' && profile.status !== 'active') ||
+      (profile.onboardingDoneAt && !editingCompletedProfile)
+    ) {
       return { ok: false as const, status: 409, error: 'This profile cannot continue onboarding.' }
     }
     if (!profile.dateOfBirth || !isAdultOnDate(profile.dateOfBirth)) {
       return { ok: false as const, status: 403, error: 'Confirm that you are 18 or older first.' }
     }
-    const currentStep = resolveOnboardingStep(profile.onboardingStep, true)
+    const currentStep = editingCompletedProfile
+      ? 'review'
+      : resolveOnboardingStep(profile.onboardingStep, true)
     const currentIndex = ONBOARDING_STEPS.indexOf(currentStep as (typeof ONBOARDING_STEPS)[number])
     const stepIndex = ONBOARDING_STEPS.indexOf(step.data.step as (typeof ONBOARDING_STEPS)[number])
-    if (stepIndex > currentIndex) {
+    if (!editingCompletedProfile && stepIndex > currentIndex) {
       return {
         ok: false as const,
         status: 409,
         error: 'Save the earlier onboarding step before continuing.',
       }
     }
-    if (profile.status === 'active') {
+    if (profile.status === 'active' && !editingCompletedProfile) {
       await tx
         .update(profiles)
         .set({ status: 'pending', updatedAt: new Date() })
@@ -362,6 +382,7 @@ export async function PATCH(request: NextRequest) {
             ageMax: value.ageMax,
             maxDistanceKm,
             sameCountryOnly: value.maxDistance === 'same_country',
+            canHost: value.canHost,
             updatedAt: new Date(),
           })
           .onConflictDoUpdate({
@@ -372,6 +393,7 @@ export async function PATCH(request: NextRequest) {
               ageMax: value.ageMax,
               maxDistanceKm,
               sameCountryOnly: value.maxDistance === 'same_country',
+              canHost: value.canHost,
               updatedAt: new Date(),
             },
           })
@@ -528,14 +550,28 @@ export async function PATCH(request: NextRequest) {
             bio: parsed.data.bio,
             status: 'active',
             onboardingStep: ONBOARDING_STEPS.length,
-            onboardingDoneAt: new Date(),
+            onboardingDoneAt: profile.onboardingDoneAt ?? new Date(),
             updatedAt: new Date(),
           })
           .where(eq(profiles.id, userId))
+        if (editingCompletedProfile) {
+          await tx
+            .delete(feedQueue)
+            .where(
+              sql`${feedQueue.userId} = ${userId}::uuid OR ${feedQueue.candidateId} = ${userId}::uuid`,
+            )
+        }
         return { ok: true as const, complete: true, nextStep: 'complete' as const }
       }
     }
 
+    if (editingCompletedProfile) {
+      await tx
+        .delete(feedQueue)
+        .where(
+          sql`${feedQueue.userId} = ${userId}::uuid OR ${feedQueue.candidateId} = ${userId}::uuid`,
+        )
+    }
     const nextProgress = Math.max(profile.onboardingStep, stepIndex + 1)
     await tx
       .update(profiles)

@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createVerificationEmail } from '../src/server/auth/verification-email'
-import { ResendEmailProvider } from '../src/server/email-notifications'
+import {
+  createVerificationEmail,
+  verificationDeliveryMessage,
+} from '../src/server/auth/verification-email'
+import { EmailDeliveryError, ResendEmailProvider } from '../src/server/email-notifications'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -45,5 +48,12 @@ describe('Resend verification email', () => {
     }
     expect(firstPayload.html).toBe('<p>Confirm your email</p>')
     expect(secondPayload.html).toBeUndefined()
+  })
+
+  it('gives actionable guidance for common Resend delivery failures', () => {
+    expect(verificationDeliveryMessage(new EmailDeliveryError(401))).toContain('RESEND_API_KEY')
+    expect(verificationDeliveryMessage(new EmailDeliveryError(403))).toContain('EMAIL_FROM')
+    expect(verificationDeliveryMessage(new EmailDeliveryError(422))).toContain('recipient')
+    expect(verificationDeliveryMessage(new EmailDeliveryError(429))).toContain('rate-limiting')
   })
 })

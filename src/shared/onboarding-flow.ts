@@ -55,6 +55,7 @@ export const onboardingSnapshotSchema = z.object({
       ageMax: z.number().int(),
       maxDistanceKm: z.number().int(),
       sameCountryOnly: z.boolean(),
+      canHost: z.boolean().nullable(),
       intent: intentSchema,
       intentNote: z.string().nullable(),
       availabilityMask: z.number().int(),
@@ -94,6 +95,7 @@ export const onboardingProfilePayloadSchema = z
         z.literal('same_country'),
         z.literal('anywhere'),
       ]),
+      canHost: z.boolean().nullable().optional().default(null),
     }),
   )
   .refine((value) => value.ageMax >= value.ageMin, {

@@ -150,7 +150,7 @@ export default function LocationPicker({
       const base = state
         ? `/api/geo/states/${encodeURIComponent(state.id)}/cities`
         : `/api/geo/countries/${encodeURIComponent(country.iso2)}/cities`
-      const params = new URLSearchParams({ q: cityQuery, limit: '30' })
+      const params = new URLSearchParams({ q: cityQuery, limit: '5000' })
       try {
         const response = await fetch(`${base}?${params}`, { signal: controller.signal })
         if (!response.ok) throw new Error('City results could not be loaded. Try another search.')
@@ -329,49 +329,56 @@ export default function LocationPicker({
     }
 
     return (
-      <ul
-        id="location-options"
-        className="location-options"
-        role="listbox"
-        aria-label={`${step} results`}
-      >
-        {options.map((option, index) => {
-          const label = isCity(option)
-            ? formatCity(option)
-            : 'iso2' in option
-              ? `${option.name} (${option.iso2})`
-              : option.name
-          const selected =
-            (step === 'country' && country?.id === option.id) ||
-            (step === 'state' && state?.id === option.id) ||
-            (step === 'city' && city?.id === option.id)
-          const unavailable = step === 'country' && 'iso2' in option && option.available === false
-          return (
-            <li
-              key={option.id}
-              id={`location-option-${index}`}
-              role="option"
-              aria-disabled={unavailable}
-              aria-selected={Boolean(selected)}
-              className={`${index === activeIndex ? 'location-option is-active' : 'location-option'}${unavailable ? ' is-unavailable' : ''}`}
-              onMouseEnter={() => setActiveIndex(index)}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => {
-                if (step === 'country' && 'iso2' in option && !unavailable)
-                  void chooseCountry(option)
-                else if (step === 'state' && isState(option)) chooseState(option)
-                else if (step === 'city' && isCity(option)) chooseCity(option)
-              }}
-            >
-              <span>{label}</span>
-              {unavailable && 'iso2' in option && <small>{option.notice ?? 'Unavailable'}</small>}
-              {isCity(option) && option.population !== null && (
-                <small>{option.population.toLocaleString()}</small>
-              )}
-            </li>
-          )
-        })}
-      </ul>
+      <div className="location-result-popover">
+        <p className="location-results-count">
+          {options.length}{' '}
+          {step === 'country' ? 'countries' : step === 'state' ? 'states or regions' : 'cities'}
+          {options.length > 3 ? ' · Scroll to see every result' : ''}
+        </p>
+        <ul
+          id="location-options"
+          className="location-options"
+          role="listbox"
+          aria-label={`${step} results`}
+        >
+          {options.map((option, index) => {
+            const label = isCity(option)
+              ? formatCity(option)
+              : 'iso2' in option
+                ? `${option.name} (${option.iso2})`
+                : option.name
+            const selected =
+              (step === 'country' && country?.id === option.id) ||
+              (step === 'state' && state?.id === option.id) ||
+              (step === 'city' && city?.id === option.id)
+            const unavailable = step === 'country' && 'iso2' in option && option.available === false
+            return (
+              <li
+                key={option.id}
+                id={`location-option-${index}`}
+                role="option"
+                aria-disabled={unavailable}
+                aria-selected={Boolean(selected)}
+                className={`${index === activeIndex ? 'location-option is-active' : 'location-option'}${unavailable ? ' is-unavailable' : ''}`}
+                onMouseEnter={() => setActiveIndex(index)}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  if (step === 'country' && 'iso2' in option && !unavailable)
+                    void chooseCountry(option)
+                  else if (step === 'state' && isState(option)) chooseState(option)
+                  else if (step === 'city' && isCity(option)) chooseCity(option)
+                }}
+              >
+                <span>{label}</span>
+                {unavailable && 'iso2' in option && <small>{option.notice ?? 'Unavailable'}</small>}
+                {isCity(option) && option.population !== null && (
+                  <small>{option.population.toLocaleString()}</small>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      </div>
     )
   }
 

@@ -166,14 +166,23 @@ pnpm db:generate
 pnpm db:migrate
 ```
 
-For production location choices, open `drizzle/supabase-location-seed.sql` and
-run its full contents as one query in Supabase **SQL Editor** after the schema
-exists. The compact seed is about 325 KB: it adds countries worldwide, up to
-five major mapped cities per country, and only the regions needed for those
-cities. It prioritizes African countries, with Nigeria first in the picker;
-the initial picker choices are African, while typing searches worldwide. This
-is a major-city starter set, not an exhaustive city directory. No direct
-database URL is needed.
+For production location choices, run these files in order in Supabase **SQL
+Editor** after the schema exists. Each file is a separate query and is
+idempotent, so it is safe to rerun:
+
+1. `drizzle/supabase-location-seed.sql`
+2. `drizzle/supabase-location-seed-regions-02.sql`
+3. `drizzle/supabase-location-seed-regions-03.sql`
+4. `drizzle/supabase-location-seed-cities-01.sql`
+5. `drizzle/supabase-location-seed-cities-02.sql`
+6. `drizzle/supabase-location-seed-cities-03.sql`
+7. `drizzle/supabase-location-seed-cities-04.sql`
+
+Together these add countries worldwide and every region in the source dataset.
+They include all mapped cities for African countries, including Nigeria,
+Ghana, South Africa, and Cameroon, plus up to five major cities for other
+countries. African countries appear first in the picker; typing searches
+worldwide. No direct database URL is needed.
 
 Only run database commands when the selected local or remote connection string
 is explicit and verified. For production, set `DIRECT_URL` locally to the

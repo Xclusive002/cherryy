@@ -5,6 +5,7 @@ import {
   emailDeliveryStatus,
   getConfirmationEmailProvider,
   sendEmailVerification,
+  verificationDeliveryMessage,
 } from '../../../../server/auth/verification-email'
 import { getAuthDatabase } from '../../../../server/db/auth-runtime'
 import { profiles } from '../../../../server/db/schema'
@@ -70,10 +71,7 @@ export async function POST(request: NextRequest) {
     console.error('Profile email verification delivery failed', {
       status: emailDeliveryStatus(deliveryError),
     })
-    return NextResponse.json(
-      { error: 'A verification email could not be sent. Check the email settings and try again.' },
-      { status: 503 },
-    )
+    return NextResponse.json({ error: verificationDeliveryMessage(deliveryError) }, { status: 503 })
   }
 
   return NextResponse.json({

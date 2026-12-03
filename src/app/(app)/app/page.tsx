@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm'
 import { cookies } from 'next/headers'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
+import DiscoveryFeed from '../../../components/discovery-feed'
 import LogoutButton from '../../../components/logout-button'
 import { getAuthDatabase } from '../../../server/db/auth-runtime'
 import { profiles } from '../../../server/db/schema'
@@ -39,22 +40,18 @@ export default async function AppPage() {
   if (profile.status !== 'active') redirect('/?error=account-unavailable')
 
   return (
-    <main className="onboarding-screen">
-      <a className="wordmark" href="/">
-        Cherryy
-      </a>
-      <section className="onboarding-panel" aria-labelledby="app-title">
-        <p className="home-eyebrow">You are signed in</p>
-        <h1 id="app-title">Welcome to Cherryy.</h1>
-        <p>Your profile is ready.</p>
-        <Link className="home-action" href="/matches">
-          Open your matches
+    <main className="discovery-screen">
+      <header className="discovery-feed-nav">
+        <Link aria-label="Cherryy home" className="wordmark" href="/app">
+          Cherryy
         </Link>
-        <LogoutButton />
-        <Link className="home-action" href="/profile">
-          Profile and verification
-        </Link>
-      </section>
+        <nav aria-label="Account navigation">
+          <Link href="/matches">Matches</Link>
+          <Link href="/profile">My profile</Link>
+          <LogoutButton />
+        </nav>
+      </header>
+      <DiscoveryFeed />
     </main>
   )
 }

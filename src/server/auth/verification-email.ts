@@ -139,3 +139,22 @@ export async function restoreEmailVerificationToken(userId: string, token: strin
 export function emailDeliveryStatus(error: unknown): number | null {
   return error instanceof EmailDeliveryError ? error.status : null
 }
+
+export function verificationDeliveryMessage(error: unknown): string {
+  if (!(error instanceof EmailDeliveryError)) {
+    return 'Cherryy could not reach Resend. Check the email service and try again.'
+  }
+  if (error.status === 401) {
+    return 'Resend rejected the API key. Check RESEND_API_KEY in the active Vercel environment, then redeploy.'
+  }
+  if (error.status === 403) {
+    return 'Resend refused the sender. Verify your sending domain and set EMAIL_FROM to an address on that domain.'
+  }
+  if (error.status === 422) {
+    return 'Resend rejected the sender or recipient. Check EMAIL_FROM and confirm the address can receive email.'
+  }
+  if (error.status === 429) {
+    return 'Resend is rate-limiting email delivery. Wait a little, then try again.'
+  }
+  return 'Resend could not deliver the message. Check the API key and verified sender in Resend.'
+}

@@ -28,6 +28,7 @@ interface Draft {
   ageMin: number
   ageMax: number
   maxDistance: MaxDistance
+  canHost: boolean | null
   distanceUnit: 'km' | 'mi'
   intent: Intent
   intentNote: string
@@ -45,6 +46,7 @@ const initialDraft: Draft = {
   ageMin: 18,
   ageMax: 99,
   maxDistance: 50,
+  canHost: null,
   distanceUnit: 'km',
   intent: 'flexible',
   intentNote: '',
@@ -86,7 +88,11 @@ async function responseError(response: Response, fallback: string): Promise<stri
   return result?.error ?? fallback
 }
 
-export default function OnboardingWizard() {
+export default function OnboardingWizard({
+  mode = 'onboarding',
+}: {
+  mode?: 'onboarding' | 'edit'
+}) {
   const router = useRouter()
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
   const [step, setStep] = useState<OnboardingFlowStep>('dob')
@@ -106,12 +112,17 @@ export default function OnboardingWizard() {
       const response = await fetch('/api/me/onboarding', { cache: 'no-store' })
       if (!response.ok) throw new Error(await responseError(response, 'Your setup could not load.'))
       const next = onboardingSnapshotSchema.parse(await response.json())
-      if (next.complete) {
+      if (next.complete && mode === 'onboarding') {
         router.replace('/app')
         return
       }
+      if (mode === 'edit' && !next.complete) {
+        throw new Error('Complete onboarding before editing your profile.')
+      }
       setSnapshot(next)
-      setStep(next.step)
+      setStep((current) =>
+        mode === 'edit' ? (current === 'dob' ? 'profile' : current) : next.step,
+      )
       setLocation(next.location)
       const preferences = next.preferences
       setDraft({
@@ -126,6 +137,7 @@ export default function OnboardingWizard() {
           : preferences && preferences.maxDistanceKm >= 5000
             ? 'anywhere'
             : (preferences?.maxDistanceKm ?? 50),
+        canHost: preferences?.canHost ?? null,
         distanceUnit: next.profile.distanceUnit ?? next.location?.defaultDistanceUnit ?? 'km',
         intent: preferences?.intent ?? 'flexible',
         intentNote: preferences?.intentNote ?? '',
@@ -139,14 +151,15 @@ export default function OnboardingWizard() {
     } finally {
       setIsLoading(false)
     }
-  }, [router])
+  }, [mode, router])
 
   useEffect(() => {
     void loadSnapshot()
   }, [loadSnapshot])
 
   const stepIndex = ONBOARDING_STEPS.indexOf(step as (typeof ONBOARDING_STEPS)[number])
-  const stepNumber = stepIndex + 1
+  const stepCount = mode === 'edit' ? ONBOARDING_STEPS.length - 1 : ONBOARDING_STEPS.length
+  const stepNumber = mode === 'edit' ? Math.max(1, stepIndex) : stepIndex + 1
   const title = useMemo(() => {
     const titles: Record<OnboardingFlowStep, string> = {
       dob: 'How old are you?',
@@ -176,12 +189,29 @@ export default function OnboardingWizard() {
       const response = await fetch('/api/me/onboarding', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ step: stepName, ...payload }),
+        body: JSON.stringify({ step: stepName, editing: mode === 'edit', ...payload }),
       })
       if (!response.ok)
         throw new Error(await responseError(response, 'This step could not be saved.'))
       const result = (await response.json()) as { complete: boolean; nextStep: unknown }
       const nextStep = saveResponseSchema.parse(result.nextStep)
+      if (mode === 'edit') {
+        if (stepName === 'review') {
+          router.replace('/profile')
+          router.refresh()
+          return
+        }
+        const editSteps: Exclude<OnboardingFlowStep, 'dob' | 'complete'>[] = [
+          'profile',
+          'location',
+          'intent',
+          'vibe',
+          'photos',
+          'review',
+        ]
+        setStep(editSteps[editSteps.indexOf(stepName) + 1] ?? 'profile')
+        return
+      }
       if (result.complete || nextStep === 'complete') {
         router.replace('/app')
         router.refresh()
@@ -259,6 +289,7 @@ export default function OnboardingWizard() {
       gender: draft.gender,
       genderDescription: draft.gender === 'self_describe' ? genderDescription : undefined,
       maxDistance: draft.maxDistance,
+      canHost: draft.canHost,
     })
   }
 
@@ -312,31 +343,39 @@ export default function OnboardingWizard() {
       <div className="onboarding-progress" aria-label="Onboarding progress">
         <div className="onboarding-progress-copy">
           <span>
-            Step {stepNumber} of {ONBOARDING_STEPS.length}
+            Step {stepNumber} of {stepCount}
           </span>
           <span>
-            {step === 'dob' ? 'Age stays private' : 'Your profile stays private until you finish'}
+            {mode === 'edit'
+              ? 'Changes update your profile as you save'
+              : step === 'dob'
+                ? 'Age stays private'
+                : 'Your profile stays private until you finish'}
           </span>
         </div>
         <div
           className="onboarding-progress-track"
           role="progressbar"
           aria-valuemin={1}
-          aria-valuemax={ONBOARDING_STEPS.length}
+          aria-valuemax={stepCount}
           aria-valuenow={stepNumber}
-          aria-label={`Step ${stepNumber} of ${ONBOARDING_STEPS.length}`}
+          aria-label={`Step ${stepNumber} of ${stepCount}`}
         >
-          <span style={{ width: `${(stepNumber / ONBOARDING_STEPS.length) * 100}%` }} />
+          <span style={{ width: `${(stepNumber / stepCount) * 100}%` }} />
         </div>
       </div>
 
       <header className="onboarding-step-heading">
-        <p className="home-eyebrow">Set up your Cherryy profile</p>
+        <p className="home-eyebrow">
+          {mode === 'edit' ? 'Your Cherryy profile' : 'Set up your Cherryy profile'}
+        </p>
         <h1>{title}</h1>
         {step !== 'dob' && (
           <p>
             {step === 'profile'
-              ? 'Start with the details people should know. Your email and date of birth stay private.'
+              ? mode === 'edit'
+                ? 'Update your introduction and who you want to meet. Your email and exact birth date stay private.'
+                : 'Start with the details people should know. Your email and date of birth stay private.'
               : step === 'location'
                 ? 'Choose a city, not a street address. We only show a broad distance.'
                 : step === 'intent'
@@ -477,6 +516,22 @@ export default function OnboardingWizard() {
               <option value="2500">A long way to meet</option>
               <option value="5000">Anywhere</option>
               <option value="same_country">Within my country</option>
+            </select>
+          </label>
+          <label className="onboarding-field" htmlFor="onboarding-can-host">
+            <span>Could you host?</span>
+            <select
+              id="onboarding-can-host"
+              value={draft.canHost === null ? '' : draft.canHost ? 'yes' : 'no'}
+              onChange={(event) =>
+                updateDraft({
+                  canHost: event.target.value === '' ? null : event.target.value === 'yes',
+                })
+              }
+            >
+              <option value="">Prefer not to say</option>
+              <option value="yes">Yes</option>
+              <option value="no">No</option>
             </select>
           </label>
           <button className="home-action" type="submit" disabled={isSaving}>
@@ -729,7 +784,13 @@ export default function OnboardingWizard() {
             <small>{draft.bio.trim().length}/300 characters</small>
           </label>
           <button className="home-action" type="submit" disabled={isSaving}>
-            {isSaving ? 'Finishing your profile…' : 'Complete my profile'}
+            {isSaving
+              ? mode === 'edit'
+                ? 'Saving changes…'
+                : 'Finishing your profile…'
+              : mode === 'edit'
+                ? 'Save changes'
+                : 'Complete my profile'}
           </button>
         </form>
       )}

@@ -101,13 +101,19 @@ export async function POST(request: Request) {
 
   const db = getAuthDatabase()
   const [profile] = await db
-    .select({ status: profiles.status, dateOfBirth: profiles.dateOfBirth })
+    .select({
+      status: profiles.status,
+      dateOfBirth: profiles.dateOfBirth,
+      onboardingDoneAt: profiles.onboardingDoneAt,
+    })
     .from(profiles)
     .where(eq(profiles.id, userId))
     .limit(1)
-  if (!profile || profile.status !== 'pending') {
+  const canEditCompletedProfile =
+    profile?.status === 'active' && Boolean(profile.onboardingDoneAt) && Boolean(auth.signedInUser)
+  if (!profile || (profile.status !== 'pending' && !canEditCompletedProfile)) {
     return NextResponse.json(
-      { error: 'Photos can only be uploaded during onboarding.' },
+      { error: 'Photos can only be uploaded while setting up or editing your profile.' },
       { status: 409 },
     )
   }
@@ -180,12 +186,19 @@ export async function POST(request: Request) {
     const result = await db.transaction(async (tx) => {
       await tx.execute(sql`SELECT "id" FROM "public"."profiles" WHERE "id" = ${userId} FOR UPDATE`)
       const [lockedProfile] = await tx
-        .select({ status: profiles.status })
+        .select({ status: profiles.status, onboardingDoneAt: profiles.onboardingDoneAt })
         .from(profiles)
         .where(eq(profiles.id, userId))
         .limit(1)
-      if (!lockedProfile || lockedProfile.status !== 'pending') {
-        throw new UploadRequestError('Photos can only be uploaded during onboarding.', 409)
+      const canEditLockedProfile =
+        lockedProfile?.status === 'active' &&
+        Boolean(lockedProfile.onboardingDoneAt) &&
+        Boolean(auth.signedInUser)
+      if (!lockedProfile || (lockedProfile.status !== 'pending' && !canEditLockedProfile)) {
+        throw new UploadRequestError(
+          'Photos can only be uploaded while setting up or editing your profile.',
+          409,
+        )
       }
 
       const [countRow] = await tx

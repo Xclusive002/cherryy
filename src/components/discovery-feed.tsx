@@ -4,6 +4,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import { z } from 'zod'
+import LoadingIndicator from './loading-indicator'
 
 const feedSchema = z.object({
   candidates: z.array(
@@ -149,34 +150,51 @@ export default function DiscoveryFeed() {
         <div className="discovery-feed-empty" role="alert">
           <h2>The feed couldn’t load.</h2>
           <p>{error}</p>
-          <button className="home-action" type="button" onClick={() => void loadFeed()}>
-            Try again
+          <p>
+            This is a request error. If there are no eligible profiles, Cherryy will show an empty
+            state instead.
+          </p>
+          <button
+            aria-busy={isLoading}
+            className="home-action"
+            disabled={isLoading}
+            type="button"
+            onClick={() => void loadFeed()}
+          >
+            {isLoading ? 'Loading profiles…' : 'Try again'}
           </button>
         </div>
       )}
       {isLoading && !error && (
-        <p className="discovery-feed-message" role="status">
-          Finding profiles that fit your radius and rhythm…
-        </p>
+        <LoadingIndicator label="Finding profiles that fit your radius and rhythm…" />
       )}
       {!isLoading && !error && !candidate && (
         <div className="discovery-feed-empty">
-          <h2>That’s everyone for now.</h2>
-          <p>Check back soon, or update your preferences to meet more people.</p>
+          <h2>No profiles are available yet.</h2>
+          <p>
+            This is a normal empty state, not a loading error. Profiles appear when eligible people
+            finish setup and match your preferences.
+          </p>
           <div className="discovery-feed-actions">
-            <button className="home-action" type="button" onClick={() => void loadFeed()}>
-              Refresh profiles
+            <button
+              aria-busy={isLoading}
+              className="home-action"
+              disabled={isLoading}
+              type="button"
+              onClick={() => void loadFeed()}
+            >
+              {isLoading ? 'Loading profiles…' : 'Refresh profiles'}
             </button>
             <Link className="profile-back" href="/profile/edit">
               Update preferences
             </Link>
             <Link className="profile-back" href="/matches">
-              Open matches
+              Open chats
             </Link>
           </div>
         </div>
       )}
-      {candidate && (
+      {!isLoading && !error && candidate && (
         <article className="discovery-profile">
           <div className="discovery-profile-photo">
             {candidate.photos[0] ? (
@@ -222,14 +240,16 @@ export default function DiscoveryFeed() {
           </div>
           <div className="discovery-feed-actions">
             <button
+              aria-busy={isResponding}
               className="discovery-pass"
               type="button"
               disabled={isResponding || !isOnline}
               onClick={() => void respond('pass')}
             >
-              Pass
+              {isResponding ? 'Sending…' : 'Pass'}
             </button>
             <button
+              aria-busy={isResponding}
               className="home-action"
               type="button"
               disabled={isResponding || !isOnline}
@@ -238,11 +258,7 @@ export default function DiscoveryFeed() {
               {isResponding ? 'Sending…' : 'Send like'}
             </button>
           </div>
-          {isResponding && (
-            <p className="discovery-feed-message" role="status">
-              Sending your response…
-            </p>
-          )}
+          {isResponding && <LoadingIndicator label="Sending your response…" />}
         </article>
       )}
       {feedback && (

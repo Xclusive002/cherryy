@@ -6,6 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEve
 import { z } from 'zod'
 import { Button, Toast } from '../client/design/primitives'
 import EmailVerifiedBadge from './email-verified-badge'
+import LoadingIndicator from './loading-indicator'
 import { createSupabaseBrowserClient } from '../server/supabase/browser'
 import { chatMessageSchema, type ChatMessage } from '../shared/chat'
 import { reportReasonSchema, type ReportReason } from '../shared/enums'
@@ -604,7 +605,7 @@ export default function ChatConversation({ matchId, userId }: { matchId: string;
   if (loading || matchLoading) {
     return (
       <main className="chat-page">
-        <p role="status">Opening your conversation…</p>
+        <LoadingIndicator label="Opening your conversation…" />
       </main>
     )
   }
@@ -669,7 +670,13 @@ export default function ChatConversation({ matchId, userId }: { matchId: string;
         }}
       >
         {nextCursor && (
-          <Button variant="quiet" disabled={loadingOlder} onClick={() => void loadOlder()}>
+          <Button
+            aria-busy={loadingOlder}
+            variant="quiet"
+            disabled={loadingOlder}
+            onClick={() => void loadOlder()}
+          >
+            {loadingOlder && <span aria-hidden="true" className="loading-spinner" />}
             {loadingOlder ? 'Loading earlier messages…' : 'Load earlier messages'}
           </Button>
         )}
@@ -828,10 +835,12 @@ export default function ChatConversation({ matchId, userId }: { matchId: string;
                 Keep chatting
               </Button>
               <Button
+                aria-busy={actionPending}
                 variant={dialogAction === 'report' ? 'primary' : 'destructive'}
                 disabled={actionPending}
                 onClick={() => void performAction()}
               >
+                {actionPending && <span aria-hidden="true" className="loading-spinner" />}
                 {actionPending
                   ? 'Sending…'
                   : dialogAction === 'report'

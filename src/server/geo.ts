@@ -63,7 +63,7 @@ function escapeLikePrefix(value: string): string {
 export const geoRoutes = new Hono<{ Bindings: Env }>()
 
 geoRoutes.get('/countries', async (context) => {
-  const cached = await getCached(context.env.CACHE, 'geo:countries:global:v6', countriesCacheSchema)
+  const cached = await getCached(context.env.CACHE, 'geo:countries:global:v7', countriesCacheSchema)
   let rows = cached
   if (!rows) {
     rows = await context.env.DRIZZLE.select({
@@ -82,9 +82,9 @@ geoRoutes.get('/countries', async (context) => {
         )} ELSE ${PRIORITY_AFRICAN_COUNTRY_CODES.length} END`,
         asc(countries.name),
       )
-    await putCached(context.env.CACHE, 'geo:countries:global:v6', rows, 86_400)
+    await putCached(context.env.CACHE, 'geo:countries:global:v7', rows, 86_400)
   }
-  context.header('Cache-Control', 'public, s-maxage=86400, stale-while-revalidate=604800')
+  context.header('Cache-Control', 'no-store')
   return context.json(
     rows.map((row) => {
       const notice = countryNoticeFor(context.env, row.iso2)
@@ -98,10 +98,10 @@ geoRoutes.get('/countries/:iso2/states', async (context) => {
   if (!parsedIso.success)
     return context.json({ error: 'That country is not available in Cherryy.' }, 404)
 
-  const cacheKey = `geo:states:${parsedIso.data}:v6`
+  const cacheKey = `geo:states:${parsedIso.data}:v7`
   const cached = await getCached(context.env.CACHE, cacheKey, statesCacheSchema)
   if (cached) {
-    context.header('Cache-Control', 'public, s-maxage=21600, stale-while-revalidate=86400')
+    context.header('Cache-Control', 'no-store')
     return context.json(cached)
   }
 
@@ -121,7 +121,7 @@ geoRoutes.get('/countries/:iso2/states', async (context) => {
     .where(eq(states.countryId, country.id))
     .orderBy(asc(states.name))
   await putCached(context.env.CACHE, cacheKey, rows, 21_600)
-  context.header('Cache-Control', 'public, s-maxage=21600, stale-while-revalidate=86400')
+  context.header('Cache-Control', 'no-store')
   return context.json(rows)
 })
 

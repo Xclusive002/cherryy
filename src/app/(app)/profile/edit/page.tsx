@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { cookies } from 'next/headers'
-import Link from 'next/link'
 import { redirect } from 'next/navigation'
+import AppShell from '../../../../components/app-shell'
 import OnboardingWizard from '../../../../components/onboarding-wizard'
 import { getAuthDatabase } from '../../../../server/db/auth-runtime'
 import { profiles } from '../../../../server/db/schema'
@@ -32,18 +32,15 @@ export default async function EditProfilePage() {
   if (profile.status !== 'active') redirect('/?error=account-unavailable')
 
   return (
-    <main className="onboarding-screen">
-      <header className="profile-header profile-edit-header">
-        <Link aria-label="Cherryy home" className="wordmark" href="/app">
-          Cherryy
-        </Link>
-        <Link className="profile-back" href="/profile">
-          Back to my profile
-        </Link>
-      </header>
-      <section className="onboarding-panel onboarding-wizard-panel" aria-label="Edit your profile">
-        <OnboardingWizard mode="edit" />
-      </section>
-    </main>
+    <AppShell activeTab="profile">
+      <main className="onboarding-screen">
+        <section
+          className="onboarding-panel onboarding-wizard-panel"
+          aria-label="Edit your profile"
+        >
+          <OnboardingWizard mode="edit" />
+        </section>
+      </main>
+    </AppShell>
   )
 }

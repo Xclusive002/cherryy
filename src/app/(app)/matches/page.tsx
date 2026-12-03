@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm'
 import { redirect } from 'next/navigation'
+import AppShell from '../../../components/app-shell'
 import MatchesList from '../../../components/matches-list'
 import { getAuthenticatedUser } from '../../../server/chat-access'
 import { getAuthDatabase } from '../../../server/db/auth-runtime'
@@ -20,5 +21,9 @@ export default async function MatchesPage() {
   if (!profile || !profile.onboardingDoneAt) redirect('/onboarding')
   if (profile.status !== 'active') redirect('/app?error=account-unavailable')
 
-  return <MatchesList />
+  return (
+    <AppShell activeTab="chats">
+      <MatchesList />
+    </AppShell>
+  )
 }

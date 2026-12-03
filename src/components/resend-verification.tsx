@@ -35,11 +35,13 @@ export default function ResendVerification() {
   return (
     <div className="verification-actions">
       <button
+        aria-busy={isSending}
         className="verification-resend"
         disabled={isSending}
         onClick={() => void resend()}
         type="button"
       >
+        {isSending && <span aria-hidden="true" className="loading-spinner" />}
         {isSending ? 'Sending verification email…' : 'Send verification email'}
       </button>
       {message && (

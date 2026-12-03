@@ -27,20 +27,24 @@ export default function LogoutButton() {
   return (
     <div className="logout-actions">
       <button
+        aria-busy={busy}
         type="button"
         className="home-action"
         disabled={busy}
         onClick={() => void logout('local')}
       >
-        Log out
+        {busy && <span aria-hidden="true" className="loading-spinner" />}
+        {busy ? 'Logging out…' : 'Log out'}
       </button>
       <button
+        aria-busy={busy}
         type="button"
         className="age-decline"
         disabled={busy}
         onClick={() => void logout('global')}
       >
-        Log out of all devices
+        {busy && <span aria-hidden="true" className="loading-spinner" />}
+        {busy ? 'Logging out…' : 'Log out of all devices'}
       </button>
       {error && (
         <p className="home-error" role="alert">

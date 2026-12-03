@@ -183,6 +183,10 @@ They include all mapped cities for African countries, including Nigeria,
 Ghana, South Africa, and Cameroon, plus up to five major cities for other
 countries. African countries appear first in the picker; typing searches
 worldwide. No direct database URL is needed.
+After applying the seed files, reload the app to fetch the current region list.
+The picker requests fresh region data; if a country is still missing regions,
+verify all three region seed files ran against the same Supabase project used by
+the deployment.
 
 Only run database commands when the selected local or remote connection string
 is explicit and verified. For production, set `DIRECT_URL` locally to the

@@ -330,8 +330,15 @@ export default function OnboardingWizard({
     return (
       <div className="onboarding-load-error">
         <p role="alert">{loadError}</p>
-        <button className="home-action" type="button" onClick={() => void loadSnapshot()}>
-          Try again
+        <button
+          aria-busy={isLoading}
+          className="home-action"
+          type="button"
+          disabled={isLoading}
+          onClick={() => void loadSnapshot()}
+        >
+          {isLoading && <span aria-hidden="true" className="loading-spinner" />}
+          {isLoading ? 'Loading your setup…' : 'Try again'}
         </button>
       </div>
     )
@@ -534,7 +541,8 @@ export default function OnboardingWizard({
               <option value="no">No</option>
             </select>
           </label>
-          <button className="home-action" type="submit" disabled={isSaving}>
+          <button aria-busy={isSaving} className="home-action" type="submit" disabled={isSaving}>
+            {isSaving && <span aria-hidden="true" className="loading-spinner" />}
             {isSaving ? 'Saving profile…' : 'Save and continue'}
           </button>
         </form>
@@ -619,7 +627,8 @@ export default function OnboardingWizard({
               ))}
             </div>
           </fieldset>
-          <button className="home-action" type="submit" disabled={isSaving}>
+          <button aria-busy={isSaving} className="home-action" type="submit" disabled={isSaving}>
+            {isSaving && <span aria-hidden="true" className="loading-spinner" />}
             {isSaving ? 'Saving your plans…' : 'Save and continue'}
           </button>
         </form>
@@ -670,10 +679,12 @@ export default function OnboardingWizard({
             </div>
           </fieldset>
           <button
+            aria-busy={isSaving}
             className="home-action"
             type="submit"
             disabled={isSaving || !draft.vibeTags.length}
           >
+            {isSaving && <span aria-hidden="true" className="loading-spinner" />}
             {isSaving ? 'Saving your interests…' : 'Save and continue'}
           </button>
         </form>
@@ -717,7 +728,10 @@ export default function OnboardingWizard({
           </div>
           {snapshot.photos.length < 6 && (
             <label className="onboarding-photo-upload">
-              <span>{isUploading ? 'Uploading photos…' : 'Add photos'}</span>
+              <span>
+                {isUploading && <span aria-hidden="true" className="loading-spinner" />}
+                {isUploading ? 'Uploading photos…' : 'Add photos'}
+              </span>
               <small>JPG, PNG or WebP. Up to 8 MB each.</small>
               <input
                 type="file"
@@ -732,6 +746,7 @@ export default function OnboardingWizard({
             </label>
           )}
           <button
+            aria-busy={isSaving}
             className="home-action"
             type="button"
             disabled={
@@ -741,6 +756,7 @@ export default function OnboardingWizard({
             }
             onClick={() => void saveStep('photos', {})}
           >
+            {isSaving && <span aria-hidden="true" className="loading-spinner" />}
             {isSaving ? 'Saving photos…' : 'Continue with these photos'}
           </button>
           {snapshot.photos.filter((photo) => photo.moderationStatus !== 'rejected').length < 2 && (
@@ -783,7 +799,8 @@ export default function OnboardingWizard({
             />
             <small>{draft.bio.trim().length}/300 characters</small>
           </label>
-          <button className="home-action" type="submit" disabled={isSaving}>
+          <button aria-busy={isSaving} className="home-action" type="submit" disabled={isSaving}>
+            {isSaving && <span aria-hidden="true" className="loading-spinner" />}
             {isSaving
               ? mode === 'edit'
                 ? 'Saving changes…'

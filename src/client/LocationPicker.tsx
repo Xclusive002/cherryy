@@ -8,12 +8,13 @@ import {
   type CountryChoice,
   type StateChoice,
 } from '../shared/location'
+import LoadingIndicator from '../components/loading-indicator'
 
 type PickerStep = 'country' | 'state' | 'city'
 type ListOption = CountryChoice | StateChoice | CityChoice
 
 async function requestJson<T>(url: string, schema: { parse: (value: unknown) => T }): Promise<T> {
-  const response = await fetch(url)
+  const response = await fetch(url, { cache: 'no-store' })
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as { error?: string } | null
     throw new Error(body?.error ?? 'The location list could not be loaded.')
@@ -152,7 +153,10 @@ export default function LocationPicker({
         : `/api/geo/countries/${encodeURIComponent(country.iso2)}/cities`
       const params = new URLSearchParams({ q: cityQuery, limit: '5000' })
       try {
-        const response = await fetch(`${base}?${params}`, { signal: controller.signal })
+        const response = await fetch(`${base}?${params}`, {
+          cache: 'no-store',
+          signal: controller.signal,
+        })
         if (!response.ok) throw new Error('City results could not be loaded. Try another search.')
         const result = await response.json()
         if (!Array.isArray(result)) throw new Error('The server returned an invalid city list.')
@@ -305,7 +309,7 @@ export default function LocationPicker({
 
   function renderOptions() {
     if (step === 'city' && city) return null
-    if (isLoading) return <p className="location-results-note">Finding places...</p>
+    if (isLoading) return <LoadingIndicator label="Finding places…" />
     if (!options.length) {
       if (step === 'country' && countries.length === 0) {
         return (
@@ -391,12 +395,13 @@ export default function LocationPicker({
       </div>
 
       <button
+        aria-busy={isLoading}
         className="location-current-button"
         type="button"
         onClick={() => void chooseCurrentLocation()}
         disabled={isLoading || isSaving}
       >
-        Use my current location
+        {isLoading ? 'Loading locations…' : 'Use my current location'}
       </button>
 
       <div className="location-fields">
@@ -528,11 +533,13 @@ export default function LocationPicker({
 
       {city && (
         <button
+          aria-busy={isSaving}
           className="location-save-button"
           type="button"
           onClick={() => void saveLocation()}
           disabled={isSaving}
         >
+          {isSaving && <span aria-hidden="true" className="loading-spinner" />}
           {isSaving
             ? 'Saving location...'
             : showTravelMode && travelMode

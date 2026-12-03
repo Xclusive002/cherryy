@@ -1,9 +1,8 @@
 import { eq } from 'drizzle-orm'
 import { cookies } from 'next/headers'
-import Link from 'next/link'
 import { redirect } from 'next/navigation'
+import AppShell from '../../../components/app-shell'
 import DiscoveryFeed from '../../../components/discovery-feed'
-import LogoutButton from '../../../components/logout-button'
 import { getAuthDatabase } from '../../../server/db/auth-runtime'
 import { profiles } from '../../../server/db/schema'
 import { createSupabaseServerClient } from '../../../server/supabase/server'
@@ -40,18 +39,10 @@ export default async function AppPage() {
   if (profile.status !== 'active') redirect('/?error=account-unavailable')
 
   return (
-    <main className="discovery-screen">
-      <header className="discovery-feed-nav">
-        <Link aria-label="Cherryy home" className="wordmark" href="/app">
-          Cherryy
-        </Link>
-        <nav aria-label="Account navigation">
-          <Link href="/matches">Matches</Link>
-          <Link href="/profile">My profile</Link>
-          <LogoutButton />
-        </nav>
-      </header>
-      <DiscoveryFeed />
-    </main>
+    <AppShell activeTab="discovery">
+      <main className="discovery-screen">
+        <DiscoveryFeed />
+      </main>
+    </AppShell>
   )
 }

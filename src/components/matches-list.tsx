@@ -2,8 +2,9 @@
 
 import Image from 'next/image'
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import EmailVerifiedBadge from './email-verified-badge'
+import LoadingIndicator from './loading-indicator'
 
 interface MatchItem {
   id: string
@@ -29,54 +30,51 @@ export default function MatchesList() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-  useEffect(() => {
-    let active = true
-    void fetch('/api/matches', { cache: 'no-store' })
-      .then(async (response) => {
-        if (!response.ok) throw new Error(await errorMessage(response, 'Matches could not load.'))
-        return (await response.json()) as { matches: MatchItem[] }
-      })
-      .then((result) => {
-        if (active) setMatches(result.matches)
-      })
-      .catch((reason: unknown) => {
-        if (active) {
-          setError(reason instanceof Error ? reason.message : 'Matches could not load.')
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false)
-      })
-    return () => {
-      active = false
+  const loadMatches = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const response = await fetch('/api/matches', { cache: 'no-store' })
+      if (!response.ok) throw new Error(await errorMessage(response, 'Chats could not load.'))
+      const result = (await response.json()) as { matches: MatchItem[] }
+      setMatches(result.matches)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Chats could not load.')
+    } finally {
+      setLoading(false)
     }
   }, [])
 
+  useEffect(() => {
+    void loadMatches()
+  }, [loadMatches])
+
   return (
     <main className="matches-page">
-      <header className="matches-header">
-        <Link className="chat-back" href="/app">
-          Back to discovery
-        </Link>
-        <Link className="wordmark" href="/app">
-          Cherryy
-        </Link>
-      </header>
       <section className="matches-content" aria-labelledby="matches-title">
         <p className="home-eyebrow">The conversation starts here</p>
-        <h1 id="matches-title">Your matches</h1>
-        {loading && <p role="status">Loading your matches…</p>}
+        <h1 id="matches-title">Your chats</h1>
+        {loading && <LoadingIndicator label="Loading your chats…" />}
         {error && (
-          <p className="matches-error" role="alert">
-            {error}
-          </p>
+          <div className="matches-error" role="alert">
+            <p>{error}</p>
+            <button
+              aria-busy={loading}
+              className="home-action"
+              disabled={loading}
+              onClick={() => void loadMatches()}
+              type="button"
+            >
+              Try again
+            </button>
+          </div>
         )}
         {!loading && !error && matches.length === 0 && (
           <div className="matches-empty">
-            <h2>No conversations yet.</h2>
-            <p>When you both say yes, you can start a chat here.</p>
+            <h2>No chats yet.</h2>
+            <p>When you both like each other, your conversation will appear here.</p>
             <Link className="home-action" href="/app">
-              Explore profiles
+              Discover profiles
             </Link>
           </div>
         )}

@@ -1,5 +1,6 @@
 import { notFound, redirect } from 'next/navigation'
 import { z } from 'zod'
+import AppShell from '../../../../components/app-shell'
 import ChatConversation from '../../../../components/chat-conversation'
 import { getAuthenticatedUser, loadActiveMatch } from '../../../../server/chat-access'
 
@@ -16,5 +17,9 @@ export default async function ChatPage({ params }: { params: Promise<{ id: strin
   const match = await loadActiveMatch(matchId.data, user.id)
   if (!match) notFound()
 
-  return <ChatConversation matchId={match.id} userId={user.id} />
+  return (
+    <AppShell activeTab="chats">
+      <ChatConversation matchId={match.id} userId={user.id} />
+    </AppShell>
+  )
 }

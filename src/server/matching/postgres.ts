@@ -199,7 +199,7 @@ export function candidateQuery(actorId: string, targetId?: string): SQL<MatchRow
     WITH actor AS (
       SELECT p."id", p."status", p."date_of_birth", p."gender", p."country_code",
              p."geog", p."onboarding_done_at", pref."seeking_genders", pref."age_min",
-             pref."age_max", pref."max_distance_km", pref."same_country_only",
+             pref."age_max", pref."max_distance_km", pref."intent", pref."same_country_only",
              pref."dealbreakers"
       FROM public.profiles p
       INNER JOIN public.preferences pref ON pref."profile_id" = p."id"
@@ -300,10 +300,14 @@ export function candidateQuery(actorId: string, targetId?: string): SQL<MatchRow
 export async function buildCandidatePool(
   actorId: string,
   nowSeconds = Math.floor(Date.now() / 1000),
+  reportStage?: (stage: string) => void,
 ): Promise<MatchUser[]> {
+  reportStage?.('query-candidates')
   const rows = await getAuthDatabase().execute<MatchRow>(candidateQuery(actorId))
+  reportStage?.('load-actor')
   const actor = await loadMatchUser(actorId, nowSeconds)
   if (!actor) return []
+  reportStage?.('filter-candidates')
   return rows
     .filter((row) =>
       candidatePassesHardFilters(
@@ -326,7 +330,9 @@ export async function rebuildFeedQueue(
   if (!actor) return 0
 
   reportStage?.('retrieve-candidates')
-  const candidates = await buildCandidatePool(actorId, nowSeconds)
+  const candidates = await buildCandidatePool(actorId, nowSeconds, (stage) => {
+    reportStage?.(`retrieve-candidates:${stage}`)
+  })
   reportStage?.('score-candidates')
   const scored = candidates.map((candidate) => {
     const features = matchFeatures(actor, candidate, nowSeconds)

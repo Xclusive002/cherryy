@@ -89,5 +89,6 @@ describe('bundled location catalog routes', () => {
     expect(writes[0]).toContain('INSERT INTO public.countries')
     expect(writes[1]).toContain('INSERT INTO public.states')
     expect(writes[2]).toContain('INSERT INTO public.cities')
+    expect(writes[2]).toContain('::double precision')
   })
 })

@@ -3,6 +3,7 @@ import { z } from 'zod'
 import locationData from './location-catalog.generated.json'
 import type { Env } from './env'
 import type { AuthUser } from './session'
+import { getSafeDatabaseErrorDetails } from './db-error-details'
 import { countryNoticeFor } from './trust-safety'
 import { haversineKm } from '../shared/geo'
 import { PRIORITY_AFRICAN_COUNTRY_CODES } from '../shared/location'
@@ -241,8 +242,12 @@ geoRoutes.post('/ensure-city', async (context) => {
         VALUES
           (${city.id}::uuid, ${city.stateId}::uuid, ${countryRow.id}::uuid, ${city.name},
            ${city.lat}, ${city.lng},
-           CASE WHEN ${city.lat} IS NULL OR ${city.lng} IS NULL THEN NULL
-             ELSE ST_SetSRID(ST_MakePoint(${city.lng}, ${city.lat}), 4326)::extensions.geography
+           CASE WHEN ${city.lat}::double precision IS NULL
+                   OR ${city.lng}::double precision IS NULL THEN NULL
+             ELSE ST_SetSRID(
+               ST_MakePoint(${city.lng}::double precision, ${city.lat}::double precision),
+               4326
+             )::extensions.geography
            END,
            ${city.timezone}, ${city.population})
         ON CONFLICT (id) DO UPDATE SET
@@ -262,6 +267,7 @@ geoRoutes.post('/ensure-city', async (context) => {
     console.error('Location catalog sync failed.', {
       stage,
       errorName: error instanceof Error ? error.name : 'UnknownError',
+      ...getSafeDatabaseErrorDetails(error),
     })
     return context.json({ error: 'This location could not be saved. Try again shortly.' }, 503)
   }

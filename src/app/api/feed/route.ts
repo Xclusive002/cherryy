@@ -11,6 +11,7 @@ import {
 } from '../../../server/profile-serializer'
 import { createSupabaseServerClient } from '../../../server/supabase/server'
 import { enforceRateLimit } from '../../../server/upstash-rate-limit'
+import { getSafeDatabaseErrorDetails } from '../../../server/db-error-details'
 
 export const runtime = 'nodejs'
 
@@ -175,20 +176,11 @@ export async function GET(request: Request) {
 
     return NextResponse.json({ candidates: candidates.filter((candidate) => candidate !== null) })
   } catch (error) {
-    const details =
-      error && typeof error === 'object'
-        ? (error as { code?: unknown; table?: unknown; column?: unknown; constraint?: unknown })
-        : {}
-    const safeIdentifier = (value: unknown) =>
-      typeof value === 'string' && /^[a-zA-Z0-9_.-]{1,80}$/.test(value) ? value : undefined
     console.error('Discovery feed request failed.', {
       requestId,
       stage,
       errorName: error instanceof Error ? error.name : 'UnknownError',
-      databaseCode: safeIdentifier(details.code),
-      databaseTable: safeIdentifier(details.table),
-      databaseColumn: safeIdentifier(details.column),
-      databaseConstraint: safeIdentifier(details.constraint),
+      ...getSafeDatabaseErrorDetails(error),
     })
     return NextResponse.json(
       {

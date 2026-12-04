@@ -17,6 +17,7 @@ describe('PostGIS candidate retrieval', () => {
     expect(query).toContain('candidate_pref."seeking_genders"')
     expect(query).toContain('candidate_pref."intent"')
     expect(query).toContain('actor."intent" = \'tonight\'')
+    expect(query.split('from public.profiles p')[0]).toContain('pref."intent"')
     expect(query).toContain('candidate_pref."intent" = \'ongoing_casual\'')
     expect(query).toContain('candidate_pref."visibility"')
     expect(query).toContain('public.blocks')

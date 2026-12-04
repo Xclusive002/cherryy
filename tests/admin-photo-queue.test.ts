@@ -35,14 +35,14 @@ describe('admin photo review queue', () => {
           userId: 'first-user',
           email: 'first@example.com',
           storageKey: 'first-user/first-photo.webp',
-          createdAt: new Date('2026-01-01T00:00:00Z'),
+          createdAt: 1767225600,
         },
         {
           id: 'second-photo',
           userId: 'second-user',
           email: 'second@example.com',
           storageKey: 'second-user/second-photo.webp',
-          createdAt: new Date('2026-01-02T00:00:00Z'),
+          createdAt: 1767312000,
         },
       ]),
     })

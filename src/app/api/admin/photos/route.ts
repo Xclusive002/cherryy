@@ -13,7 +13,7 @@ interface PendingPhotoRow extends Record<string, unknown> {
   userId: string
   email: string | null
   storageKey: string
-  createdAt: Date
+  createdAt: number
 }
 
 function safeStorageStatus(error: unknown): string | number | undefined {
@@ -40,7 +40,7 @@ export async function GET() {
              photo."user_id"::text AS "userId",
              account."email" AS "email",
              photo."storage_key" AS "storageKey",
-             photo."created_at" AS "createdAt"
+             floor(extract(epoch FROM photo."created_at"))::double precision AS "createdAt"
       FROM public.photos photo
       LEFT JOIN auth.users account ON account."id" = photo."user_id"
       WHERE photo."moderation_status" = 'pending'
@@ -51,7 +51,7 @@ export async function GET() {
     stage = 'storage-client'
     const storage = createSupabaseAdminClient().storage.from('photos')
     stage = 'sign-urls'
-    const photos = await Promise.all(
+    const signedPhotos = await Promise.all(
       rows.map(async (row) => {
         let imageUrl: string | null = null
         try {
@@ -73,15 +73,18 @@ export async function GET() {
           })
         }
 
-        return {
-          id: row.id,
-          userId: row.userId,
-          email: row.email ?? 'Cherryy member',
-          imageUrl,
-          createdAt: Math.floor(row.createdAt.getTime() / 1000),
-        }
+        return { row, imageUrl }
       }),
     )
+
+    stage = 'serialize-photos'
+    const photos = signedPhotos.map(({ row, imageUrl }) => ({
+      id: row.id,
+      userId: row.userId,
+      email: row.email ?? 'Cherryy member',
+      imageUrl,
+      createdAt: Math.floor(row.createdAt),
+    }))
     return NextResponse.json({ photos })
   } catch (error) {
     console.error('Admin photo review request failed.', {

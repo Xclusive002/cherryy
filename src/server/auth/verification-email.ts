@@ -144,11 +144,23 @@ export function verificationDeliveryMessage(error: unknown): string {
   if (!(error instanceof EmailDeliveryError)) {
     return 'Cherryy could not reach Resend. Check the email service and try again.'
   }
+  if (error.reason === 'domain-unverified') {
+    return 'Resend says this sender domain is not verified. Confirm the domain is verified in the same Resend account or team as RESEND_API_KEY, that EMAIL_FROM uses that exact domain, and that both settings are set for the active Vercel environment. Redeploy after changing them.'
+  }
+  if (error.reason === 'testing-restriction') {
+    return 'Resend is limiting delivery to its test recipient. Verify a sending domain in the same Resend account as RESEND_API_KEY, then use an EMAIL_FROM address on that domain.'
+  }
+  if (error.reason === 'restricted-api-key') {
+    return "Resend rejected this API key's permissions. Create or update a key with email-sending permission in the same Resend account as the verified domain, then update the active Vercel environment and redeploy."
+  }
+  if (error.reason === 'sender-rejected') {
+    return 'Resend rejected EMAIL_FROM. Use a valid sender address on the exact verified domain in the same Resend account as RESEND_API_KEY, and redeploy after updating Vercel.'
+  }
   if (error.status === 401) {
     return 'Resend rejected the API key. Check RESEND_API_KEY in the active Vercel environment, then redeploy.'
   }
   if (error.status === 403) {
-    return 'Resend refused the sender. Verify your sending domain and set EMAIL_FROM to an address on that domain.'
+    return 'Resend returned a 403. Confirm EMAIL_FROM uses the exact verified domain, RESEND_API_KEY and that domain belong to the same Resend account or team, and both settings are set for the active Vercel environment. Redeploy after changing them.'
   }
   if (error.status === 422) {
     return 'Resend rejected the sender or recipient. Check EMAIL_FROM and confirm the address can receive email.'

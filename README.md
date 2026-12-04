@@ -147,10 +147,18 @@ requests are retried safely.
    `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
    `SUPABASE_SERVICE_ROLE_KEY`, and `DATABASE_URL` in `.env.local` and Vercel.
    Keep the service-role key server-only.
+   To access `/admin`, set `ADMIN_EMAILS` to the exact email address used by
+   each administrator to sign in. Separate multiple addresses with commas.
+   Configure it for the relevant Vercel environment and redeploy after
+   changing it.
 4. In Resend, verify the sending domain and create an API key. Set
    `RESEND_API_KEY` and `EMAIL_FROM` in `.env.local` and Vercel to enable
    optional verification emails from the profile page. Resend is not required
    for signup, login, onboarding, or using Cherryy.
+   If Resend returns a 403 despite a verified domain, confirm that the API key
+   and domain are in the same Resend account or team, `EMAIL_FROM` uses the
+   exact verified domain, and both variables are set for the active Vercel
+   environment. Redeploy after changing environment variables.
 
 After confirming the age gate, users create an account with an email address
 and password. Cherryy creates a pending profile, signs the user in, and sends

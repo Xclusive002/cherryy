@@ -165,6 +165,18 @@
   border-radius: var(--radius-photo);
 }
 
+.admin-photo-unavailable {
+  display: grid;
+  min-height: 220px;
+  place-items: center;
+  padding: var(--space-4);
+  border: 1px solid var(--mist);
+  border-radius: var(--radius-photo);
+  color: var(--mist);
+  background: var(--ink);
+  text-align: center;
+}
+
 .admin-user,
 .admin-audit-row {
   flex-wrap: wrap;

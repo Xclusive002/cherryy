@@ -22,7 +22,7 @@ interface PendingPhoto {
   id: string
   userId: string
   email: string
-  imageUrl: string
+  imageUrl: string | null
   createdAt: number
 }
 
@@ -269,13 +269,23 @@ export default function TrustSafetyConsole() {
             ) : data?.tab === 'photos' && data.rows.length ? (
               data.rows.map((photo) => (
                 <article className="admin-photo" key={photo.id}>
-                  <Image
-                    src={photo.imageUrl}
-                    alt={`Pending profile photo for ${photo.email}`}
-                    width={320}
-                    height={400}
-                    unoptimized
-                  />
+                  {photo.imageUrl ? (
+                    <Image
+                      src={photo.imageUrl}
+                      alt={`Pending profile photo for ${photo.email}`}
+                      width={320}
+                      height={400}
+                      unoptimized
+                    />
+                  ) : (
+                    <div
+                      className="admin-photo-unavailable"
+                      role="img"
+                      aria-label="Photo unavailable"
+                    >
+                      This photo could not be opened. Reload to try again.
+                    </div>
+                  )}
                   <div>
                     <h3>{photo.email}</h3>
                     <p>Submitted {formatTime(photo.createdAt)}</p>
@@ -284,7 +294,7 @@ export default function TrustSafetyConsole() {
                         aria-busy={acting}
                         className="admin-button"
                         type="button"
-                        disabled={acting}
+                        disabled={acting || !photo.imageUrl}
                         onClick={() =>
                           void performAction(
                             `/api/admin/photos/${encodeURIComponent(photo.id)}/moderate`,
@@ -300,7 +310,7 @@ export default function TrustSafetyConsole() {
                         aria-busy={acting}
                         className="admin-button is-danger"
                         type="button"
-                        disabled={acting}
+                        disabled={acting || !photo.imageUrl}
                         onClick={() =>
                           void performAction(
                             `/api/admin/photos/${encodeURIComponent(photo.id)}/moderate`,
@@ -318,7 +328,9 @@ export default function TrustSafetyConsole() {
                 </article>
               ))
             ) : (
-              !loading && <p>No photos are waiting for review.</p>
+              !loading &&
+              !error &&
+              data?.tab === 'photos' && <p>No photos are waiting for review.</p>
             )}
           </div>
         )}

@@ -50,9 +50,51 @@ describe('Resend verification email', () => {
     expect(secondPayload.html).toBeUndefined()
   })
 
+  it('distinguishes an unverified sender domain from a restricted API key', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json(
+          {
+            name: 'validation_error',
+            message: 'The sender.example domain is not verified.',
+          },
+          { status: 403 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        Response.json(
+          {
+            name: 'restricted_api_key',
+            message: 'This restricted API key cannot send emails.',
+          },
+          { status: 403 },
+        ),
+      )
+    vi.stubGlobal('fetch', fetchMock)
+    const provider = new ResendEmailProvider('resend-test-key', 'Cherryy <mail@example.com>')
+    const message = {
+      to: 'adult@example.com',
+      subject: 'Confirm your email',
+      text: 'Use the confirmation link.',
+    }
+
+    await expect(provider.send(message)).rejects.toMatchObject({
+      status: 403,
+      reason: 'domain-unverified',
+    })
+    await expect(provider.send(message)).rejects.toMatchObject({
+      status: 403,
+      reason: 'restricted-api-key',
+    })
+  })
+
   it('gives actionable guidance for common Resend delivery failures', () => {
     expect(verificationDeliveryMessage(new EmailDeliveryError(401))).toContain('RESEND_API_KEY')
     expect(verificationDeliveryMessage(new EmailDeliveryError(403))).toContain('EMAIL_FROM')
+    expect(verificationDeliveryMessage(new EmailDeliveryError(403, 'domain-unverified'))).toContain(
+      'same Resend account or team',
+    )
     expect(verificationDeliveryMessage(new EmailDeliveryError(422))).toContain('recipient')
     expect(verificationDeliveryMessage(new EmailDeliveryError(429))).toContain('rate-limiting')
   })

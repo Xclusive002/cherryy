@@ -12,11 +12,32 @@ export interface EmailProvider {
   send(message: EmailMessage): Promise<void>
 }
 
+export type ResendFailureReason =
+  'domain-unverified' | 'testing-restriction' | 'restricted-api-key' | 'sender-rejected' | 'unknown'
+
 export class EmailDeliveryError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    readonly reason: ResendFailureReason = 'unknown',
+  ) {
     super(`Email delivery failed with status ${status}.`)
     this.name = 'EmailDeliveryError'
   }
+}
+
+function classifyResendFailure(status: number, name: string, message: string): ResendFailureReason {
+  const details = `${name} ${message}`.toLowerCase()
+  if (/testing|only send emails? to|only send.*own email/.test(details)) {
+    return 'testing-restriction'
+  }
+  if (/restricted.*api.?key|api.?key.*restricted|permission.*api.?key/.test(details)) {
+    return 'restricted-api-key'
+  }
+  if (/domain/.test(details) && /verif|authorized|authorised|not allowed/.test(details)) {
+    return 'domain-unverified'
+  }
+  if (status === 403 && /sender|\bfrom\b/.test(details)) return 'sender-rejected'
+  return 'unknown'
 }
 
 export class ResendEmailProvider implements EmailProvider {
@@ -40,7 +61,24 @@ export class ResendEmailProvider implements EmailProvider {
         ...(message.html ? { html: message.html } : {}),
       }),
     })
-    if (!response.ok) throw new EmailDeliveryError(response.status)
+    if (!response.ok) {
+      let payload: unknown
+      try {
+        payload = await response.json()
+      } catch {
+        throw new EmailDeliveryError(response.status)
+      }
+      const error =
+        payload && typeof payload === 'object'
+          ? (payload as { name?: unknown; message?: unknown })
+          : {}
+      const name = typeof error.name === 'string' ? error.name : ''
+      const detail = typeof error.message === 'string' ? error.message : ''
+      throw new EmailDeliveryError(
+        response.status,
+        classifyResendFailure(response.status, name, detail),
+      )
+    }
   }
 }
 

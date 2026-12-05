@@ -27,10 +27,12 @@ export const metadata: Metadata = {
     default: 'Cherryy',
     template: '%s | Cherryy',
   },
-  description: 'Meet adults who are clear about what they want.',
+  description:
+    'An adults-only dating app for clear intentions, city-led discovery, private profiles, and safety built in.',
   openGraph: {
     title: 'Cherryy',
-    description: 'Meet adults who are clear about what they want.',
+    description:
+      'An adults-only dating app for clear intentions, city-led discovery, private profiles, and safety built in.',
     siteName: 'Cherryy',
     type: 'website',
     images: ['/opengraph-image'],

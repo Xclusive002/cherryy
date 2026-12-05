@@ -3,6 +3,7 @@ import { isSafeInternalPath } from '../../server/auth/access'
 import { countryNoticeForCode } from '../../server/country-availability'
 import AgeConfirmation from '../../components/age-confirmation'
 import HomePageContent from '../../components/home-page'
+import LandingDetails from '../../components/landing-details'
 
 export const dynamic = 'force-dynamic'
 
@@ -47,6 +48,8 @@ export default async function PublicHomePage({ searchParams }: PublicHomePagePro
       }
       initialMode={params.error || nextPath !== '/' ? 'signin' : 'signup'}
       countryNotice={countryNotice}
-    />
+    >
+      <LandingDetails />
+    </HomePageContent>
   )
 }

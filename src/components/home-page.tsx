@@ -2,7 +2,7 @@
 
 import Image from 'next/image'
 import Link from 'next/link'
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { createSupabaseBrowserClient } from '../server/supabase/browser'
 import LoadingIndicator from './loading-indicator'
 
@@ -11,6 +11,7 @@ interface HomePageContentProps {
   initialNotice?: string
   initialMode?: 'signup' | 'signin'
   countryNotice?: string | null
+  children: ReactNode
 }
 
 export default function HomePageContent({
@@ -18,6 +19,7 @@ export default function HomePageContent({
   initialNotice,
   initialMode = 'signup',
   countryNotice,
+  children,
 }: HomePageContentProps) {
   const [error, setError] = useState(initialError ?? '')
   const [notice, setNotice] = useState(initialNotice ?? '')
@@ -75,12 +77,19 @@ export default function HomePageContent({
   }
 
   return (
-    <main className="home">
+    <main className="home home-landing">
       <header className="home-header">
         <Link aria-label="Cherryy home" className="wordmark" href="/">
           Cherryy
         </Link>
-        <span className="age-note">Adults only · 18+</span>
+        <nav aria-label="Landing page sections" className="landing-nav">
+          <Link href="#how-it-works">How it works</Link>
+          <Link href="#privacy">Privacy</Link>
+          <Link href="#safety">Safety</Link>
+        </nav>
+        <Link className="landing-header-action" href="#create-account">
+          Join Cherryy
+        </Link>
       </header>
 
       <section aria-labelledby="home-title" className="home-content">
@@ -88,10 +97,14 @@ export default function HomePageContent({
           <p className="home-eyebrow">Clear intentions. Your pace.</p>
           <h1 id="home-title">Casual, with the good kind of clarity.</h1>
           <p>
-            Meet adults who are upfront about what they want. Start with a city and see who feels
-            right. Your profile stays private while you set it up.
+            Meet adults who are open about what they want. Choose a city, set your preferences, and
+            let mutual interest lead the way. Your profile stays private while you set it up.
           </p>
-          <section aria-label="Create or access your account" className="home-auth">
+          <section
+            aria-label="Create or access your account"
+            className="home-auth"
+            id="create-account"
+          >
             <div aria-label="Account options" className="auth-mode-switch" role="group">
               <button
                 aria-pressed={mode === 'signup'}
@@ -182,7 +195,8 @@ export default function HomePageContent({
             </p>
           )}
           <p className="home-privacy">
-            Your password is stored securely by Supabase. Your date of birth stays private.
+            Your password is protected by Supabase. Your date of birth and exact location stay
+            private.
           </p>
         </div>
         <aside aria-label="Sample profile preview" className="landing-preview">
@@ -227,9 +241,16 @@ export default function HomePageContent({
         </aside>
       </section>
 
+      {children}
+
       <footer className="home-footer">
-        <span>For adults 18 and older.</span>
-        <Link href="/legal/privacy">Your privacy</Link>
+        <span>Cherryy is for adults 18 and older.</span>
+        <nav aria-label="Footer navigation" className="landing-footer-nav">
+          <Link href="#how-it-works">How it works</Link>
+          <Link href="#privacy">Privacy</Link>
+          <Link href="#safety">Safety</Link>
+          <Link href="#faq">FAQ</Link>
+        </nav>
       </footer>
     </main>
   )

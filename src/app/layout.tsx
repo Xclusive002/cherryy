@@ -28,11 +28,11 @@ export const metadata: Metadata = {
     template: '%s | Cherryy',
   },
   description:
-    'An adults-only dating app for clear intentions, city-led discovery, private profiles, and safety built in.',
+    'An adults-only dating app made with Nigerians in mind, with clear intentions, city-led discovery, and privacy built in.',
   openGraph: {
     title: 'Cherryy',
     description:
-      'An adults-only dating app for clear intentions, city-led discovery, private profiles, and safety built in.',
+      'An adults-only dating app made with Nigerians in mind, with clear intentions, city-led discovery, and privacy built in.',
     siteName: 'Cherryy',
     type: 'website',
     images: ['/opengraph-image'],

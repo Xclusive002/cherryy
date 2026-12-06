@@ -94,11 +94,12 @@ export default function HomePageContent({
 
       <section aria-labelledby="home-title" className="home-content">
         <div className="home-copy">
-          <p className="home-eyebrow">Clear intentions. Your pace.</p>
+          <p className="home-eyebrow">Made with Nigerians in mind.</p>
           <h1 id="home-title">Casual, with the good kind of clarity.</h1>
           <p>
-            Meet adults who are open about what they want. Choose a city, set your preferences, and
-            let mutual interest lead the way. Your profile stays private while you set it up.
+            Cherryy is an adults-only dating app made with Nigerians in mind. Start with a city in
+            Nigeria, say what kind of casual connection you want, and let mutual interest lead the
+            way. You can also choose another country.
           </p>
           <section
             aria-label="Create or access your account"

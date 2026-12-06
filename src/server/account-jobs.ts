@@ -1,6 +1,6 @@
 import { createSessionToken, createUlid, sha256Hex } from './auth-helpers'
 import type { Env } from './env'
-import { ResendEmailProvider } from './email-notifications'
+import { SendlyEmailProvider } from './email-notifications'
 import type { ExportZipEntry } from './zip'
 import { createZip } from './zip'
 
@@ -225,7 +225,7 @@ async function createExport(env: Env, job: AccountJob) {
       expiresAt,
     )
     .run()
-  if (!env.RESEND_API_KEY || !env.EMAIL_FROM) {
+  if (!env.SENDLY_API_KEY || !env.EMAIL_FROM) {
     await env.DB.prepare('DELETE FROM account_exports WHERE id = ?').bind(exportId).run()
     await env.STORAGE.delete(objectKey)
     throw new Error('Data export email delivery is not configured.')
@@ -235,7 +235,7 @@ async function createExport(env: Env, job: AccountJob) {
     env.APP_URL,
   ).toString()
   try {
-    await new ResendEmailProvider(env.RESEND_API_KEY, env.EMAIL_FROM).send({
+    await new SendlyEmailProvider(env.SENDLY_API_KEY, env.EMAIL_FROM).send({
       to: user.email,
       subject: 'Your Cherryy data export is ready',
       text: `Your data export is ready. Download it from this private link within seven days:\n${downloadUrl}\n\nIf you did not request this export, you can ignore this message.`,

@@ -58,7 +58,7 @@ describe('Supabase authentication', () => {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'test-anon-key'
     process.env.NEXT_PUBLIC_APP_URL = 'http://localhost:3000'
     process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key'
-    process.env.RESEND_API_KEY = 'test-resend-key'
+    process.env.SENDLY_API_KEY = 'test-sendly-key'
     process.env.EMAIL_FROM = 'Cherryy <notifications@example.com>'
     authMocks.getConfirmationEmailProvider.mockReturnValue({ send: vi.fn() })
     authMocks.sendEmailVerification.mockResolvedValue(undefined)

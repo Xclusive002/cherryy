@@ -78,8 +78,8 @@ retain the participant-only RLS policies from `drizzle/0001_rls.sql`.
 Chat sending requires the Upstash Redis REST variables in `.env.local` and in
 Vercel. The per-user/per-match limit is 20 messages per minute. Links and phone
 numbers are blocked in each sender's first three messages in a chat. Verified
-offline recipients can receive a generic Resend notification after the response; email
-does not include message text. Configure `RESEND_API_KEY` and `EMAIL_FROM` to
+offline recipients can receive a generic Sendly notification after the response; email
+does not include message text. Configure `SENDLY_API_KEY` and `EMAIL_FROM` to
 enable delivery. Confirm migrations 0004 and 0005 and private Realtime
 authorization in the target Supabase project before testing with two signed-in
 browsers.
@@ -151,20 +151,19 @@ requests are retried safely.
    each administrator to sign in. Separate multiple addresses with commas.
    Configure it for the relevant Vercel environment and redeploy after
    changing it.
-4. In Resend, verify the sending domain and create an API key. Set
-   `RESEND_API_KEY` and `EMAIL_FROM` in `.env.local` and Vercel to enable
-   optional verification emails from the profile page. Resend is not required
-   for signup, login, onboarding, or using Cherryy.
-   If Resend returns a 403 despite a verified domain, confirm that the API key
-   and domain are in the same Resend account or team, `EMAIL_FROM` uses the
-   exact verified domain, and both variables are set for the active Vercel
-   environment. Redeploy after changing environment variables.
+4. In Sendly, add and verify your sending domain, then create a server-side API
+   key with the `messages:send` permission. Publish Sendly's DNS records at the
+   DNS provider used by the domain's active nameservers. If the domain uses
+   Vercel nameservers, add the records in Vercel rather than at the registrar.
+   Set `SENDLY_API_KEY` and `EMAIL_FROM` in `.env.local` and Vercel to enable
+   optional verification emails and generic chat notifications. Sendly is not
+   required for signup, login, onboarding, or using Cherryy.
 
 After confirming the age gate, users create an account with an email address
 and password. Cherryy creates a pending profile, signs the user in, and sends
 them directly to onboarding. Completing onboarding and the server-side 18+
 check, not email verification, unlocks the app. A signed-in user can request
-an optional single-use, one-hour verification link from `/profile`; Resend
+an optional single-use, one-hour verification link from `/profile`; Cherryy
 stores only a hash of the token and a successful verification adds the purple
 check to the profile. `/api/me` returns the signed-in user's safe account and
 onboarding state, including their own `emailVerified` status.

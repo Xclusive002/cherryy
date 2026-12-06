@@ -72,9 +72,9 @@ export default function LandingDetails() {
           <p className="landing-eyebrow">Choose your city</p>
           <h2>Local starts with you.</h2>
           <p>
-            Pick the city you want to explore and set your distance. Nigeria is first in the
-            location picker, with Ghana, South Africa, Cameroon, and other African countries close
-            at hand.
+            Cherryy is made with Nigerians in mind. The location picker puts Nigerian cities first,
+            with locations across Africa and the rest of the world available too. Choose the city
+            you want to explore and set your distance.
           </p>
           <div aria-label="Featured countries" className="landing-country-list">
             <span className="is-first">Nigeria</span>
@@ -138,6 +138,13 @@ export default function LandingDetails() {
           <h2 id="landing-faq-title">Good to know before you start.</h2>
         </div>
         <div className="landing-faq-list">
+          <details>
+            <summary>Is Cherryy only for people in Nigeria?</summary>
+            <p>
+              Cherryy is made with Nigerians in mind, and the location picker starts with Nigerian
+              cities. You can also choose locations in other countries.
+            </p>
+          </details>
           <details>
             <summary>Is Cherryy only for adults?</summary>
             <p>

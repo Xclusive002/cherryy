@@ -1,5 +1,5 @@
 import { eq, sql } from 'drizzle-orm'
-import { ResendEmailProvider } from './email-notifications'
+import { SendlyEmailProvider } from './email-notifications'
 import { getAuthDatabase } from './db/auth-runtime'
 import { profiles } from './db/schema'
 import { isUserOnlineInMatch } from './chat-realtime'
@@ -10,7 +10,7 @@ export async function notifyOfflineChatRecipient(
   messageId: string,
   recipientId: string,
 ): Promise<void> {
-  const apiKey = process.env.RESEND_API_KEY
+  const apiKey = process.env.SENDLY_API_KEY
   const from = process.env.EMAIL_FROM
   if (!apiKey || !from) return
 
@@ -47,7 +47,7 @@ export async function notifyOfflineChatRecipient(
     throw new Error('The offline message recipient could not be verified.', { cause: error })
   if (!data.user?.email) return
 
-  await new ResendEmailProvider(apiKey, from).send({
+  await new SendlyEmailProvider(apiKey, from).send({
     to: data.user.email,
     subject: 'A new message is waiting on Cherryy',
     text: 'You have a new message on Cherryy. Sign in to read it.',

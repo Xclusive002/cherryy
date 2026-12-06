@@ -12,51 +12,72 @@ export interface EmailProvider {
   send(message: EmailMessage): Promise<void>
 }
 
-export type SendlyFailureReason =
-  'invalid-request' | 'restricted-api-key' | 'rate-limited' | 'unknown'
+export type ResendFailureReason =
+  'domain-unverified' | 'testing-restriction' | 'restricted-api-key' | 'sender-rejected' | 'unknown'
 
 export class EmailDeliveryError extends Error {
   constructor(
     readonly status: number,
-    readonly reason: SendlyFailureReason = 'unknown',
+    readonly reason: ResendFailureReason = 'unknown',
   ) {
     super(`Email delivery failed with status ${status}.`)
     this.name = 'EmailDeliveryError'
   }
 }
 
-function classifySendlyFailure(status: number): SendlyFailureReason {
-  if (status === 403) return 'restricted-api-key'
-  if (status === 429) return 'rate-limited'
-  if (status === 400 || status === 422) return 'invalid-request'
+function classifyResendFailure(status: number, name: string, message: string): ResendFailureReason {
+  const details = `${name} ${message}`.toLowerCase()
+  if (/testing|only send emails? to|only send.*own email/.test(details)) {
+    return 'testing-restriction'
+  }
+  if (/restricted.*api.?key|api.?key.*restricted|permission.*api.?key/.test(details)) {
+    return 'restricted-api-key'
+  }
+  if (/domain/.test(details) && /verif|authorized|authorised|not allowed/.test(details)) {
+    return 'domain-unverified'
+  }
+  if (status === 403 && /sender|\bfrom\b/.test(details)) return 'sender-rejected'
   return 'unknown'
 }
 
-export class SendlyEmailProvider implements EmailProvider {
+export class ResendEmailProvider implements EmailProvider {
   constructor(
     private readonly apiKey: string,
     private readonly from: string,
   ) {}
 
   async send(message: EmailMessage): Promise<void> {
-    const response = await fetch('https://api.sendlyai.com/v1/messages', {
+    const response = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${this.apiKey}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        channel: 'email',
-        to: [message.to],
         from: this.from,
+        to: [message.to],
         subject: message.subject,
         text: message.text,
         ...(message.html ? { html: message.html } : {}),
-        tracking: false,
       }),
     })
     if (!response.ok) {
-      throw new EmailDeliveryError(response.status, classifySendlyFailure(response.status))
+      let payload: unknown
+      try {
+        payload = await response.json()
+      } catch {
+        throw new EmailDeliveryError(response.status)
+      }
+      const error =
+        payload && typeof payload === 'object'
+          ? (payload as { name?: unknown; message?: unknown })
+          : {}
+      const name = typeof error.name === 'string' ? error.name : ''
+      const detail = typeof error.message === 'string' ? error.message : ''
+      throw new EmailDeliveryError(
+        response.status,
+        classifyResendFailure(response.status, name, detail),
+      )
     }
   }
 }
@@ -79,8 +100,8 @@ const chatEmailJobSchema = z.discriminatedUnion('type', [
 ])
 
 function provider(env: Env): EmailProvider | null {
-  if (!env.SENDLY_API_KEY || !env.EMAIL_FROM) return null
-  return new SendlyEmailProvider(env.SENDLY_API_KEY, env.EMAIL_FROM)
+  if (!env.RESEND_API_KEY || !env.EMAIL_FROM) return null
+  return new ResendEmailProvider(env.RESEND_API_KEY, env.EMAIL_FROM)
 }
 
 async function sendMatchNotice(

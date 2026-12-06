@@ -6,7 +6,7 @@ import { redirect } from 'next/navigation'
 import AppShell from '../../../components/app-shell'
 import EmailVerifiedBadge from '../../../components/email-verified-badge'
 import LogoutButton from '../../../components/logout-button'
-import EmailVerification from '../../../components/email-verification'
+import ResendVerification from '../../../components/resend-verification'
 import { getAuthDatabase } from '../../../server/db/auth-runtime'
 import {
   ageOnDate,
@@ -318,7 +318,7 @@ export default async function ProfilePage() {
                   : 'Email verification is optional. Your account works without it; verifying adds a purple check to your profile.'}
               </p>
             </div>
-            {profile.emailVerifiedAt ? <EmailVerifiedBadge label /> : <EmailVerification />}
+            {profile.emailVerifiedAt ? <EmailVerifiedBadge label /> : <ResendVerification />}
           </section>
 
           <div className="profile-bottom-actions">

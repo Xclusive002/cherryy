@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import LoadingIndicator from './loading-indicator'
 
-export default function EmailVerification() {
+export default function ResendVerification() {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [isSending, setIsSending] = useState(false)

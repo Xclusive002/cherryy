@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { getPublicEnv } from '../../env'
 import { getAuthDatabase } from '../db/auth-runtime'
 import { emailVerificationTokens } from '../db/schema'
-import { EmailDeliveryError, SendlyEmailProvider, type EmailProvider } from '../email-notifications'
+import { EmailDeliveryError, ResendEmailProvider, type EmailProvider } from '../email-notifications'
 
 export const EMAIL_VERIFICATION_TTL_MS = 60 * 60 * 1000
 
@@ -15,11 +15,11 @@ const emailProviderConfig = z.object({
 
 export function getConfirmationEmailProvider(): EmailProvider | null {
   const parsed = emailProviderConfig.safeParse({
-    apiKey: process.env.SENDLY_API_KEY,
+    apiKey: process.env.RESEND_API_KEY,
     from: process.env.EMAIL_FROM,
   })
   if (!parsed.success) return null
-  return new SendlyEmailProvider(parsed.data.apiKey, parsed.data.from)
+  return new ResendEmailProvider(parsed.data.apiKey, parsed.data.from)
 }
 
 function escapeHtml(value: string): string {
@@ -142,22 +142,31 @@ export function emailDeliveryStatus(error: unknown): number | null {
 
 export function verificationDeliveryMessage(error: unknown): string {
   if (!(error instanceof EmailDeliveryError)) {
-    return 'Cherryy could not reach Sendly. Check the email service connection and try again.'
+    return 'Cherryy could not reach Resend. Check the email service and try again.'
+  }
+  if (error.reason === 'domain-unverified') {
+    return 'Resend says this sender domain is not verified. Confirm the domain is verified in the same Resend account or team as RESEND_API_KEY, that EMAIL_FROM uses that exact domain, and that both settings are set for the active Vercel environment. Redeploy after changing them.'
+  }
+  if (error.reason === 'testing-restriction') {
+    return 'Resend is limiting delivery to its test recipient. Verify a sending domain in the same Resend account as RESEND_API_KEY, then use an EMAIL_FROM address on that domain.'
   }
   if (error.reason === 'restricted-api-key') {
-    return 'Sendly rejected the API key. Check that SENDLY_API_KEY is active and has the messages:send permission in the Sendly account that owns the verified domain.'
+    return "Resend rejected this API key's permissions. Create or update a key with email-sending permission in the same Resend account as the verified domain, then update the active Vercel environment and redeploy."
   }
-  if (error.reason === 'invalid-request') {
-    return 'Sendly rejected the email. Verify the sender domain in Sendly, use an EMAIL_FROM address on the verified domain, and confirm the message has a recipient, subject, and text or HTML content.'
+  if (error.reason === 'sender-rejected') {
+    return 'Resend rejected EMAIL_FROM. Use a valid sender address on the exact verified domain in the same Resend account as RESEND_API_KEY, and redeploy after updating Vercel.'
   }
   if (error.status === 401) {
-    return 'Sendly rejected SENDLY_API_KEY. Check that the key is correct and set in the active Vercel environment.'
+    return 'Resend rejected the API key. Check RESEND_API_KEY in the active Vercel environment, then redeploy.'
   }
   if (error.status === 403) {
-    return 'Sendly denied this API key. Check that it is active and has the messages:send permission.'
+    return 'Resend returned a 403. Confirm EMAIL_FROM uses the exact verified domain, RESEND_API_KEY and that domain belong to the same Resend account or team, and both settings are set for the active Vercel environment. Redeploy after changing them.'
   }
-  if (error.reason === 'rate-limited' || error.status === 429) {
-    return 'Sendly is rate-limiting email delivery. Wait a little, then try again.'
+  if (error.status === 422) {
+    return 'Resend rejected the sender or recipient. Check EMAIL_FROM and confirm the address can receive email.'
   }
-  return 'Sendly could not deliver the email. Check the API key, verified sender, and Sendly delivery logs.'
+  if (error.status === 429) {
+    return 'Resend is rate-limiting email delivery. Wait a little, then try again.'
+  }
+  return 'Resend could not deliver the message. Check the API key and verified sender in Resend.'
 }

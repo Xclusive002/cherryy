@@ -23,13 +23,11 @@ must be applied manually before deploying code that depends on them.
    - `http://localhost:3000/auth/callback`
    - `https://*-YOUR_TEAM.vercel.app/auth/callback`
    - `https://www.cherryy.name.ng/auth/callback`
-5. In Sendly, verify the sending domain and create a server-side API key with
-   the `messages:send` permission. Add Sendly's DNS records at the provider
-   used by the domain's active nameservers. Set `SENDLY_API_KEY` and
-   `EMAIL_FROM` in Vercel using a sender address on the verified domain to
-   enable optional profile verification and generic chat notifications.
-   Sendly is not needed for signup or login; no Supabase confirmation email
-   template or SMTP setup is used.
+5. In Resend, verify the sending domain and create an API key. Set
+   `RESEND_API_KEY` and `EMAIL_FROM` in Vercel using the verified sender to
+   enable optional verification from the profile page. Resend is not needed
+   for signup or login; no Supabase confirmation email template or SMTP setup
+   is used.
 6. Keep the `photos` Storage bucket private. The migration creates/configures
    this bucket; verify it is private in **Storage → Buckets** after the first
    deployment.
@@ -47,7 +45,7 @@ must be applied manually before deploying code that depends on them.
    Use values for your one Supabase project. Do not set `DIRECT_URL` in Vercel;
    the runtime uses `DATABASE_URL`.
 6. Connect Upstash Redis and set `UPSTASH_REDIS_REST_URL` and
-   `UPSTASH_REDIS_REST_TOKEN`. Sendly's `SENDLY_API_KEY` and `EMAIL_FROM` are
+   `UPSTASH_REDIS_REST_TOKEN`. Resend's `RESEND_API_KEY` and `EMAIL_FROM` are
    optional and enable profile email verification.
 7. In **Settings → Git**, connect `Xclusive002/cherryy` and set `main` as the
    Production Branch. Keep automatic Git deployments enabled. Vercel creates a

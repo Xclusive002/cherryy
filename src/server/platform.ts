@@ -370,7 +370,7 @@ export interface Env {
   SESSION_SECRET?: string
   APP_URL?: string
   ADMIN_EMAILS?: string
-  SENDLY_API_KEY?: string
+  RESEND_API_KEY?: string
   EMAIL_FROM?: string
   BLOCKED_COUNTRIES?: string
   BLOCKED_COUNTRY_NOTICES?: string
@@ -405,7 +405,7 @@ export function getEnv(): Env {
     SESSION_SECRET: config.SESSION_SECRET,
     APP_URL: config.NEXT_PUBLIC_APP_URL,
     ADMIN_EMAILS: config.ADMIN_EMAILS,
-    SENDLY_API_KEY: config.SENDLY_API_KEY,
+    RESEND_API_KEY: config.RESEND_API_KEY,
     EMAIL_FROM: config.EMAIL_FROM,
     BLOCKED_COUNTRIES: config.BLOCKED_COUNTRIES,
     BLOCKED_COUNTRY_NOTICES: config.BLOCKED_COUNTRY_NOTICES,

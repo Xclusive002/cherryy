@@ -8,7 +8,7 @@ Cherryy is a global dating web app for adults (18+) who want casual connections 
 - ORM: Drizzle with the pooled connection string (`prepare: false` for the transaction pooler). Migrations in `/drizzle`, applied by CI, never during the Vercel build.
 - Rate limiting and short-lived cache: Upstash Redis (Vercel Marketplace) with `@upstash/ratelimit`.
 - Background work: Vercel Cron calling `/api/cron/*` (protected by `CRON_SECRET`) and `after()` from `next/server` for post-response work.
-- Email: Sendly behind an `EmailProvider` interface.
+- Email: Resend behind an `EmailProvider` interface.
 - UI: Tailwind v4 mapped to CSS variable tokens, `next/font` for Fraunces and Instrument Sans, TanStack Query, react-hook-form + zod, `motion`.
 - Tests: Vitest, Playwright, axe. Package manager: pnpm.
 

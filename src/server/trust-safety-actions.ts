@@ -13,16 +13,20 @@ export async function createSafetyReport(
     matchId: string | null
     reason: ReportReason
     details: string | null
+    reelPostId?: string | null
   },
 ): Promise<{ id: string; affectedMatchIds: string[] }> {
   const inserted = await executor.execute<{ id: string }>(sql`
-    INSERT INTO public.reports ("reporter_id", "target_id", "match_id", "reason", "details")
+    INSERT INTO public.reports (
+      "reporter_id", "target_id", "match_id", "reason", "details", "reel_post_id"
+    )
     VALUES (
       ${report.reporterId}::uuid,
       ${report.targetId}::uuid,
       ${report.matchId}::uuid,
       ${report.reason}::public.report_reason,
-      ${report.details}
+      ${report.details},
+      ${report.reelPostId ?? null}::uuid
     )
     RETURNING "id"::text AS "id"
   `)

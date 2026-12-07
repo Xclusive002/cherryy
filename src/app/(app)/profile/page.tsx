@@ -51,6 +51,7 @@ export default async function ProfilePage() {
   const db = getAuthDatabase()
   const [profile] = await db
     .select({
+      publicId: profiles.publicId,
       status: profiles.status,
       displayName: profiles.displayName,
       dateOfBirth: profiles.dateOfBirth,
@@ -132,6 +133,9 @@ export default async function ProfilePage() {
             </div>
             <Link className="home-action" href="/profile/edit">
               Edit my profile
+            </Link>
+            <Link className="profile-back" href={`/creators/${profile.publicId}`}>
+              View my photos and videos
             </Link>
           </div>
 
@@ -315,7 +319,7 @@ export default async function ProfilePage() {
               <p>
                 {profile.emailVerifiedAt
                   ? 'Your profile shows that you control this email address.'
-                  : 'Email verification is optional. Your account works without it; verifying adds a purple check to your profile.'}
+                  : 'Email verification is optional for the rest of Cherryy. Verify your email to post, like, and comment on Reels, and to add a purple check to your profile.'}
               </p>
             </div>
             {profile.emailVerifiedAt ? <EmailVerifiedBadge label /> : <ResendVerification />}

@@ -71,6 +71,13 @@
       "when": 1796217634497,
       "tag": "0009_profile_email_verification",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796217634498,
+      "tag": "0010_reels",
+      "breakpoints": true
     }
   ]
 }

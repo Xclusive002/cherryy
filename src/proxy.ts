@@ -99,6 +99,9 @@ export const config = {
     '/matches/:path*',
     '/chat/:path*',
     '/profile/:path*',
+    '/reels/:path*',
+    '/creators/:path*',
+    '/notifications/:path*',
     '/api/:path*',
   ],
 }

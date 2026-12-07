@@ -84,6 +84,34 @@ enable delivery. Confirm migrations 0004 and 0005 and private Realtime
 authorization in the target Supabase project before testing with two signed-in
 browsers.
 
+## Reels
+
+The Reels feed accepts private photo and video posts from active members who
+have completed the server-side 18+ check and verified their email. Viewing is
+limited to active, age-checked members; the email check is required to post,
+like, or comment. Reel creators use a separate public profile ID, not their
+Supabase Auth ID. Blocks and open underage reviews hide posts in both
+directions.
+
+Run migration `0010_reels.sql` before deploying the feature. It creates the
+Reels, likes, comments, and in-app notification tables with RLS enabled, adds
+non-identifying creator IDs, and creates the private `reels` Storage bucket.
+Uploads go from the browser to Supabase Storage using short-lived signed
+upload URLs, so videos do not pass through a Vercel function. The server
+verifies file signatures and container duration before a video can appear:
+MP4 or WebM, at most 50 MB and 40 seconds. Photos accept JPEG, PNG, or WebP up
+to 8 MB, are converted to WebP, and remain private until an administrator
+approves them. Videos appear after the server checks them and can be reported
+or removed by an administrator. Keep all posts non-explicit; nudity and
+explicit sexual content are not allowed.
+
+Likes and comments create in-app Activity notifications. When `RESEND_API_KEY`
+and `EMAIL_FROM` are configured, Cherryy also sends generic email notices
+without including comment text or media. Admins can review pending Reel photos,
+take down published posts, remove comments, resolve reports, and review those
+actions in the existing audit log. Signed media URLs are short-lived and the
+Storage bucket must remain private.
+
 ## Trust and safety checklist
 
 Before launch, verify each control in the deployed environment:
@@ -93,6 +121,7 @@ Before launch, verify each control in the deployed environment:
 - [ ] Blocks are available from the [profile block route](./src/app/api/users/[id]/block/route.ts) and [chat block route](./src/app/api/matches/[id]/block/route.ts); verify both feed directions and chat access stop immediately.
 - [ ] Admin access is server-checked against `ADMIN_EMAILS` by [admin access](./src/server/admin-access.ts) and the [admin page](<./src/app/(admin)/admin/page.tsx>). Report resolution, photo moderation, and account status changes write an `audit_log` row in the same transaction through the [admin API routes](./src/app/api/admin/).
 - [ ] Photos stay in the private `photos` bucket. Uploads use the [manual moderation queue](./src/server/photo-moderation.ts) and moderation images are served with short-lived signed URLs by the [admin photo queue](./src/app/api/admin/photos/route.ts).
+- [ ] Reels use the separate private `reels` bucket and require migration 0010. Video signatures and duration are checked on the server; photos remain pending until admin approval. Test upload, email verification, likes/comments, block filtering, reporting, and admin takedown in a deployed Supabase environment.
 - [ ] Upstash limits cover [auth callbacks](./src/app/auth/callback/route.ts), [feed geo search](./src/app/api/feed/route.ts), [swipes](./src/app/api/swipes/route.ts), [uploads](./src/app/api/onboarding/photos/route.ts), [reports](./src/app/api/reports/route.ts), and [profile blocks](./src/app/api/users/[id]/block/route.ts). Chat sends also use the per-user/per-match [chat limiter](./src/server/chat-rate-limit.ts); legacy geo and auth endpoints use the [Hono middleware](./src/server/index.ts).
 - [ ] Country restrictions use `x-vercel-ip-country` in the [request proxy](./src/proxy.ts) and [country notice helper](./src/server/country-availability.ts). `BLOCKED_COUNTRIES` and all per-country notice text **require legal review before launch**.
 - [ ] Input schemas and limits are enforced at the relevant route boundaries; RLS is enabled by [migration 0001](./drizzle/0001_rls.sql), chat membership is scoped by [migration 0004](./drizzle/0004_chat_realtime.sql), and underage-review access is enforced by [migration 0005](./drizzle/0005_trust_safety_realtime.sql).

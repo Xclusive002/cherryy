@@ -29,6 +29,8 @@ export const profileStatusEnum = pgEnum('profile_status', [
   'banned',
 ])
 export const moderationStatusEnum = pgEnum('moderation_status', ['pending', 'approved', 'rejected'])
+export const reelMediaTypeEnum = pgEnum('reel_media_type', ['photo', 'video'])
+export const reelNotificationTypeEnum = pgEnum('reel_notification_type', ['like', 'comment'])
 export const swipeActionEnum = pgEnum('swipe_action', ['like', 'pass', 'super'])
 export const accountDeletionStatusEnum = pgEnum('account_deletion_status', [
   'queued',
@@ -120,6 +122,7 @@ export const profiles = pgTable(
     id: uuid('id')
       .primaryKey()
       .references(() => authUsers.id, { onDelete: 'cascade' }),
+    publicId: uuid('public_id').notNull().defaultRandom().unique(),
     status: profileStatusEnum('status').notNull().default('pending'),
     displayName: varchar('display_name', { length: 80 }),
     dateOfBirth: date('date_of_birth'),
@@ -210,6 +213,101 @@ export const photos = pgTable(
     uniqueIndex('photos_user_position_unique').on(table.userId, table.position),
     index('photos_user_id_idx').on(table.userId),
     index('photos_moderation_queue_idx').on(table.moderationStatus, table.createdAt),
+  ],
+)
+
+export const reelUploads = pgTable(
+  'reel_uploads',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    storageKey: text('storage_key').notNull().unique(),
+    mediaType: reelMediaTypeEnum('media_type').notNull(),
+    contentType: text('content_type').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true, mode: 'date' }).notNull(),
+    completedAt: timestamp('completed_at', { withTimezone: true, mode: 'date' }),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('reel_uploads_user_created_idx').on(table.userId, table.createdAt),
+    index('reel_uploads_expiry_idx').on(table.expiresAt),
+    check('reel_uploads_size_check', sql`${table.sizeBytes} BETWEEN 1 AND 52428800`),
+  ],
+)
+
+export const reelPosts = pgTable(
+  'reel_posts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    creatorId: uuid('creator_id')
+      .notNull()
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    mediaType: reelMediaTypeEnum('media_type').notNull(),
+    storageKey: text('storage_key').notNull(),
+    thumbnailStorageKey: text('thumbnail_storage_key'),
+    contentType: text('content_type').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    durationMs: integer('duration_ms'),
+    caption: varchar('caption', { length: 300 }).notNull().default(''),
+    contentPolicyAcceptedAt: timestamp('content_policy_accepted_at', {
+      withTimezone: true,
+      mode: 'date',
+    })
+      .notNull()
+      .defaultNow(),
+    moderationStatus: moderationStatusEnum('moderation_status').notNull().default('pending'),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+    removedAt: timestamp('removed_at', { withTimezone: true, mode: 'date' }),
+  },
+  (table) => [
+    index('reel_posts_feed_idx').on(table.moderationStatus, table.createdAt.desc()),
+    index('reel_posts_creator_created_idx').on(table.creatorId, table.createdAt.desc()),
+    check('reel_posts_size_check', sql`${table.sizeBytes} BETWEEN 1 AND 52428800`),
+    check(
+      'reel_posts_duration_check',
+      sql`(${table.mediaType} = 'photo' AND ${table.durationMs} IS NULL)
+          OR (${table.mediaType} = 'video' AND ${table.durationMs} BETWEEN 1 AND 40000)`,
+    ),
+  ],
+)
+
+export const reelLikes = pgTable(
+  'reel_likes',
+  {
+    postId: uuid('post_id')
+      .notNull()
+      .references(() => reelPosts.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.postId, table.userId] }),
+    index('reel_likes_user_created_idx').on(table.userId, table.createdAt),
+  ],
+)
+
+export const reelComments = pgTable(
+  'reel_comments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    postId: uuid('post_id')
+      .notNull()
+      .references(() => reelPosts.id, { onDelete: 'cascade' }),
+    authorId: uuid('author_id')
+      .notNull()
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    body: varchar('body', { length: 500 }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+    removedAt: timestamp('removed_at', { withTimezone: true, mode: 'date' }),
+  },
+  (table) => [
+    index('reel_comments_post_created_idx').on(table.postId, table.createdAt),
+    index('reel_comments_author_created_idx').on(table.authorId, table.createdAt),
   ],
 )
 
@@ -307,6 +405,7 @@ export const reports = pgTable(
     targetId: uuid('target_id')
       .notNull()
       .references(() => profiles.id, { onDelete: 'cascade' }),
+    reelPostId: uuid('reel_post_id').references(() => reelPosts.id, { onDelete: 'set null' }),
     matchId: uuid('match_id').references(() => matches.id, { onDelete: 'set null' }),
     reason: reportReasonEnum('reason').notNull(),
     details: varchar('details', { length: 2000 }),
@@ -322,6 +421,30 @@ export const reports = pgTable(
     index('reports_underage_open_target_idx')
       .on(table.targetId)
       .where(sql`${table.status} = 'open' AND ${table.reason} = 'underage'`),
+  ],
+)
+
+export const reelNotifications = pgTable(
+  'reel_notifications',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    recipientId: uuid('recipient_id')
+      .notNull()
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    actorId: uuid('actor_id')
+      .notNull()
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    type: reelNotificationTypeEnum('type').notNull(),
+    postId: uuid('post_id').references(() => reelPosts.id, { onDelete: 'set null' }),
+    commentId: uuid('comment_id').references(() => reelComments.id, { onDelete: 'set null' }),
+    readAt: timestamp('read_at', { withTimezone: true, mode: 'date' }),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('reel_notifications_recipient_created_idx').on(table.recipientId, table.createdAt.desc()),
+    index('reel_notifications_unread_idx')
+      .on(table.recipientId, table.createdAt.desc())
+      .where(sql`${table.readAt} IS NULL`),
   ],
 )
 

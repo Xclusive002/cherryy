@@ -61,4 +61,16 @@ describe('schema constraints', () => {
     expect(migration).toContain('FOR INSERT')
     expect(migration).not.toContain('ENABLE ROW LEVEL SECURITY')
   })
+
+  it('creates private Reels media, adult-safe creator identifiers, and protected engagement tables', async () => {
+    const { readFile } = await import('node:fs/promises')
+    const migration = (await readFile('drizzle/0010_reels.sql', 'utf8')).replaceAll('\r\n', '\n')
+
+    expect(migration).toContain('ADD COLUMN IF NOT EXISTS public_id uuid')
+    expect(migration).toContain("VALUES (\n  'reels',\n  'reels',\n  false,\n  52428800")
+    expect(migration).toContain('duration_ms BETWEEN 1 AND 40000')
+    expect(migration).toContain('ALTER TABLE public.reel_posts ENABLE ROW LEVEL SECURITY')
+    expect(migration).toContain('ALTER TABLE public.reel_notifications ENABLE ROW LEVEL SECURITY')
+    expect(migration).toContain('ADD COLUMN IF NOT EXISTS reel_post_id uuid')
+  })
 })

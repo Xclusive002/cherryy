@@ -1,4 +1,4 @@
-import { and, eq, inArray, lt, or, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm'
 import { getAuthDatabase } from '../db/auth-runtime'
 import {
   accountDeletionRequests,
@@ -6,6 +6,7 @@ import {
   cronJobState,
   feedQueue,
   photos,
+  reelUploads,
   reports,
   travelLocations,
 } from '../db/schema'
@@ -155,11 +156,37 @@ export async function runHourlyMaintenance() {
     .delete(travelLocations)
     .where(lt(travelLocations.expiresAt, new Date()))
     .returning({ userId: travelLocations.userId })
+  const expiredReelUploads = await db
+    .select({ id: reelUploads.id, storageKey: reelUploads.storageKey })
+    .from(reelUploads)
+    .where(and(lt(reelUploads.expiresAt, new Date()), isNull(reelUploads.completedAt)))
+    .limit(100)
+  if (expiredReelUploads.length) {
+    const { error } = await createSupabaseAdminClient()
+      .storage.from('reels')
+      .remove(expiredReelUploads.map((upload) => upload.storageKey))
+    if (error) throw error
+    await db.delete(reelUploads).where(
+      inArray(
+        reelUploads.id,
+        expiredReelUploads.map((upload) => upload.id),
+      ),
+    )
+  }
+  await db
+    .delete(reelUploads)
+    .where(
+      and(
+        lt(reelUploads.completedAt, new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)),
+        sql`${reelUploads.completedAt} IS NOT NULL`,
+      ),
+    )
 
   return {
     decayedVectors: decayed.length,
     resetDailyCounters: reset.length,
     expiredTravelModes: expiredTravel.length,
+    expiredReelUploads: expiredReelUploads.length,
   }
 }
 
@@ -213,6 +240,34 @@ async function deleteAccount(job: DeletionJob) {
   ]
   if (storageKeys.length) {
     const { error } = await createSupabaseAdminClient().storage.from('photos').remove(storageKeys)
+    if (error) throw error
+  }
+
+  const storedReels = await db.execute<{
+    storageKey: string
+    thumbnailStorageKey: string | null
+  }>(sql`
+    SELECT "storage_key" AS "storageKey",
+           "thumbnail_storage_key" AS "thumbnailStorageKey"
+    FROM public.reel_posts
+    WHERE "creator_id" = ${job.userId}::uuid
+    UNION ALL
+    SELECT "storage_key" AS "storageKey",
+           NULL::text AS "thumbnailStorageKey"
+    FROM public.reel_uploads
+    WHERE "user_id" = ${job.userId}::uuid
+  `)
+  const reelStorageKeys = [
+    ...new Set(
+      storedReels.flatMap(({ storageKey, thumbnailStorageKey }) =>
+        thumbnailStorageKey ? [storageKey, thumbnailStorageKey] : [storageKey],
+      ),
+    ),
+  ]
+  if (reelStorageKeys.length) {
+    const { error } = await createSupabaseAdminClient()
+      .storage.from('reels')
+      .remove(reelStorageKeys)
     if (error) throw error
   }
 

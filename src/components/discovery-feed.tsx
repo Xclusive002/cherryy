@@ -38,6 +38,10 @@ const feedSchema = z.object({
   ),
 })
 
+const feedAccessErrorSchema = z.object({
+  redirectTo: z.enum(['/onboarding', '/?error=account-unavailable']).optional(),
+})
+
 type Candidate = z.infer<typeof feedSchema>['candidates'][number]
 type SwipeAction = 'like' | 'pass'
 
@@ -75,6 +79,16 @@ export default function DiscoveryFeed() {
     try {
       const response = await fetch('/api/feed?limit=20', { cache: 'no-store' })
       if (!response.ok) {
+        const accessError = feedAccessErrorSchema.safeParse(
+          await response
+            .clone()
+            .json()
+            .catch(() => null),
+        )
+        if (response.status === 403 && accessError.success && accessError.data.redirectTo) {
+          window.location.assign(accessError.data.redirectTo)
+          return
+        }
         throw new Error(await responseMessage(response, 'The discovery feed could not load.'))
       }
       const feed = feedSchema.parse(await response.json())

@@ -48,9 +48,21 @@ export async function GET(request: Request) {
 
     stage = 'profile'
     const actor = await loadMatchUser(user.id)
-    if (!actor || actor.status !== 'active' || !actor.onboardingDoneAt) {
+    if (!actor || !actor.onboardingDoneAt || !Number.isFinite(actor.age) || actor.age < 18) {
       return NextResponse.json(
-        { error: 'Finish onboarding before viewing your feed.' },
+        {
+          error: 'Finish onboarding before viewing your feed.',
+          redirectTo: '/onboarding',
+        },
+        { status: 403 },
+      )
+    }
+    if (actor.status !== 'active') {
+      return NextResponse.json(
+        {
+          error: 'This account is not available.',
+          redirectTo: '/?error=account-unavailable',
+        },
         { status: 403 },
       )
     }

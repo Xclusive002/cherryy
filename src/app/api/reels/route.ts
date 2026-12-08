@@ -15,6 +15,7 @@ import {
 import { ageOnDate } from '../../../server/profile-serializer'
 import { createSupabaseAdminClient } from '../../../server/supabase/admin'
 import { enforceRateLimit } from '../../../server/upstash-rate-limit'
+import { toEpochSeconds } from '../../../server/timestamps'
 
 export const runtime = 'nodejs'
 
@@ -66,7 +67,7 @@ export async function GET(request: Request) {
     thumbnailStorageKey: string | null
     contentType: string
     caption: string
-    createdAt: Date
+    createdAt: Date | string
     likesCount: number
     commentsCount: number
     likedByViewer: boolean
@@ -146,7 +147,7 @@ export async function GET(request: Request) {
         thumbnailUrl,
         contentType: row.contentType,
         caption: row.caption,
-        createdAt: Math.floor(row.createdAt.getTime() / 1000),
+        createdAt: toEpochSeconds(row.createdAt),
         likesCount: Number(row.likesCount),
         commentsCount: Number(row.commentsCount),
         likedByViewer: row.likedByViewer,

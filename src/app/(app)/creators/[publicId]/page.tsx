@@ -11,6 +11,7 @@ import { getAuthDatabase } from '../../../../server/db/auth-runtime'
 import { reelPosts } from '../../../../server/db/schema'
 import { createSupabaseAdminClient } from '../../../../server/supabase/admin'
 import { createSupabaseServerClient } from '../../../../server/supabase/server'
+import { toEpochSeconds, toIsoTimestamp } from '../../../../server/timestamps'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -129,7 +130,7 @@ export default async function CreatorPage({ params }: PageProps) {
   const visiblePosts = postRows.slice(0, 25)
   const lastPost = visiblePosts[visiblePosts.length - 1]
   const nextCursor =
-    hasMorePosts && lastPost ? `${lastPost.createdAt.toISOString()}|${lastPost.id}` : null
+    hasMorePosts && lastPost ? `${toIsoTimestamp(lastPost.createdAt)}|${lastPost.id}` : null
 
   const storage = createSupabaseAdminClient().storage.from('reels')
   const galleryPosts: CreatorGalleryPost[] = await Promise.all(
@@ -161,7 +162,7 @@ export default async function CreatorPage({ params }: PageProps) {
         thumbnailUrl,
         caption: post.caption,
         moderationStatus: post.moderationStatus,
-        createdAt: Math.floor(post.createdAt.getTime() / 1000),
+        createdAt: toEpochSeconds(post.createdAt),
       }
     }),
   )

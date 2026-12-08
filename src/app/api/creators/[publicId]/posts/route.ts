@@ -5,6 +5,7 @@ import { getAuthDatabase } from '../../../../../server/db/auth-runtime'
 import { getReelsMember } from '../../../../../server/reel-access'
 import { reelPosts } from '../../../../../server/db/schema'
 import { createSupabaseAdminClient } from '../../../../../server/supabase/admin'
+import { toEpochSeconds, toIsoTimestamp } from '../../../../../server/timestamps'
 import { enforceRateLimit } from '../../../../../server/upstash-rate-limit'
 
 export const runtime = 'nodejs'
@@ -131,7 +132,7 @@ export async function GET(request: Request, context: RouteContext) {
         thumbnailUrl,
         caption: post.caption,
         moderationStatus: post.moderationStatus,
-        createdAt: Math.floor(post.createdAt.getTime() / 1000),
+        createdAt: toEpochSeconds(post.createdAt),
       }
     }),
   )
@@ -139,6 +140,6 @@ export async function GET(request: Request, context: RouteContext) {
   const lastPost = visibleRows[visibleRows.length - 1]
   return NextResponse.json({
     posts,
-    nextCursor: hasMore && lastPost ? `${lastPost.createdAt.toISOString()}|${lastPost.id}` : null,
+    nextCursor: hasMore && lastPost ? `${toIsoTimestamp(lastPost.createdAt)}|${lastPost.id}` : null,
   })
 }

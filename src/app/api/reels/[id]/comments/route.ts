@@ -7,6 +7,7 @@ import { reelComments, reelNotifications } from '../../../../../server/db/schema
 import { getReelsMember } from '../../../../../server/reel-access'
 import { sendReelEmailNotification } from '../../../../../server/reel-notifications'
 import { enforceRateLimit } from '../../../../../server/upstash-rate-limit'
+import { toEpochSeconds } from '../../../../../server/timestamps'
 
 export const runtime = 'nodejs'
 
@@ -55,7 +56,7 @@ export async function GET(request: Request, context: RouteContext) {
     authorPublicId: string
     authorName: string | null
     body: string
-    createdAt: Date
+    createdAt: Date | string
   }>(sql`
     SELECT comment."id"::text AS "id",
            author."public_id"::text AS "authorPublicId",
@@ -92,7 +93,7 @@ export async function GET(request: Request, context: RouteContext) {
         displayName: row.authorName ?? 'Cherryy member',
       },
       body: row.body,
-      createdAt: Math.floor(row.createdAt.getTime() / 1000),
+      createdAt: toEpochSeconds(row.createdAt),
     })),
   })
 }

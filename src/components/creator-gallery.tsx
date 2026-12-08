@@ -31,6 +31,7 @@ export default function CreatorGallery({
   const [working, setWorking] = useState('')
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState('')
+  const firstVideoId = posts.find((post) => post.mediaType === 'video')?.id
 
   async function removePost(postId: string) {
     if (!window.confirm('Remove this post from your profile and the Reels feed?')) return
@@ -101,38 +102,48 @@ export default function CreatorGallery({
         <>
           <div className="creator-gallery-grid">
             {posts.map((post) => (
-              <article className="creator-gallery-post" key={post.id}>
-                {post.mediaType === 'video' ? (
-                  <video
-                    aria-label="Creator video"
-                    controls
-                    playsInline
-                    preload="metadata"
-                    poster={post.thumbnailUrl ?? undefined}
-                    src={post.url}
-                  />
-                ) : (
-                  <Image
-                    src={post.url}
-                    alt="Creator photo"
-                    fill
-                    sizes="(max-width: 700px) 46vw, 18rem"
-                    unoptimized
-                  />
-                )}
-                {post.caption && <p>{post.caption}</p>}
-                {post.moderationStatus === 'pending' && (
-                  <span className="creator-post-status">Photo in review</span>
-                )}
+              <article
+                className={`creator-gallery-post${post.mediaType === 'video' ? ' is-video' : ''}`}
+                key={post.id}
+              >
+                <div className="creator-gallery-media">
+                  {post.mediaType === 'video' ? (
+                    <>
+                      <video
+                        aria-label="Creator video"
+                        controls
+                        playsInline
+                        preload={post.id === firstVideoId ? 'auto' : 'metadata'}
+                        poster={post.thumbnailUrl ?? undefined}
+                        src={post.url}
+                      />
+                      <span className="creator-video-label">Video</span>
+                    </>
+                  ) : (
+                    <Image
+                      src={post.url}
+                      alt="Creator photo"
+                      fill
+                      sizes="(max-width: 700px) 90vw, 32rem"
+                      unoptimized
+                    />
+                  )}
+                  {post.moderationStatus === 'pending' && (
+                    <span className="creator-post-status">Photo in review</span>
+                  )}
+                </div>
+                {post.caption && <p className="creator-gallery-caption">{post.caption}</p>}
                 {canManage && (
-                  <button
-                    className="admin-button is-danger"
-                    type="button"
-                    disabled={working === post.id}
-                    onClick={() => void removePost(post.id)}
-                  >
-                    {working === post.id ? 'Removing…' : 'Remove post'}
-                  </button>
+                  <div className="creator-gallery-actions">
+                    <button
+                      className="admin-button is-danger"
+                      type="button"
+                      disabled={working === post.id}
+                      onClick={() => void removePost(post.id)}
+                    >
+                      {working === post.id ? 'Removing…' : 'Remove post'}
+                    </button>
+                  </div>
                 )}
               </article>
             ))}

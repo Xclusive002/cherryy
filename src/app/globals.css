@@ -2913,20 +2913,32 @@ a {
 
 .creator-gallery-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  align-items: start;
+  gap: clamp(1.25rem, 3vw, 2.5rem);
 }
 
 .creator-gallery-post {
-  position: relative;
   min-width: 0;
+}
+
+.creator-gallery-media {
+  position: relative;
   overflow: hidden;
   aspect-ratio: 0.8;
   background: var(--ink-raised);
+  isolation: isolate;
 }
 
-.creator-gallery-post > img,
-.creator-gallery-post > video {
+.creator-gallery-post.is-video .creator-gallery-media {
+  aspect-ratio: 9 / 16;
+  background: var(--ink);
+  border: 1px solid color-mix(in srgb, var(--orchid) 58%, var(--ink));
+  box-shadow: 0 0 2.5rem color-mix(in srgb, var(--orchid) 16%, transparent);
+}
+
+.creator-gallery-media > img,
+.creator-gallery-media > video {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -2934,25 +2946,45 @@ a {
   object-fit: cover;
 }
 
-.creator-gallery-post > p {
+.creator-gallery-media > video {
+  background: var(--ink);
+}
+
+.creator-gallery-post.is-video .creator-gallery-media > video {
+  object-fit: contain;
+}
+
+.creator-video-label {
+  position: absolute;
+  z-index: 1;
+  top: 0.85rem;
+  left: 0.85rem;
+  padding: 0.4rem 0.75rem;
+  border-radius: var(--radius-control);
+  color: var(--ink);
+  background: var(--paper);
+  font-size: var(--type-caption);
+  font-weight: 650;
+  pointer-events: none;
+}
+
+.creator-gallery-caption {
+  margin: 0.75rem 0 0;
+  color: var(--paper);
+  line-height: 1.5;
+}
+
+.creator-gallery-actions {
+  margin-top: 0.75rem;
+}
+
+.creator-post-status {
   position: absolute;
   z-index: 1;
   right: 0.75rem;
-  bottom: 0.5rem;
+  bottom: 0.75rem;
   left: 0.75rem;
-  color: var(--paper);
-  text-shadow: 0 1px 5px var(--ink);
-}
-
-.creator-gallery-post > .admin-button,
-.creator-post-status {
-  position: absolute;
-  z-index: 2;
-  top: 0.65rem;
-  left: 0.65rem;
-}
-
-.creator-post-status {
+  width: fit-content;
   padding: 0.45rem 0.65rem;
   border-radius: var(--radius-control);
   color: var(--ink);

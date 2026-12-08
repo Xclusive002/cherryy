@@ -651,7 +651,7 @@ export default function SettingsPage() {
                 {[
                   ['everyone', 'Everyone who fits your preferences'],
                   ['liked_only', 'People you have liked'],
-                  ['hidden', 'No one'],
+                  ['hidden', 'No one (Plus incognito)'],
                 ].map(([value, label]) => (
                   <label className="settings-radio" key={value}>
                     <input

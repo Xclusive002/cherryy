@@ -49,11 +49,7 @@ function getLimiter(policy: string, rule: RateLimitRule): Limiter {
 }
 
 function clientAddress(request: Request): string {
-  return (
-    request.headers.get('cf-connecting-ip')?.trim() ||
-    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-    'unknown'
-  )
+  return request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown'
 }
 
 async function checkRateLimits(

@@ -78,6 +78,20 @@
       "when": 1796217634498,
       "tag": "0010_reels",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796734000000,
+      "tag": "0011_archive_reels",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796734000001,
+      "tag": "0012_monetization",
+      "breakpoints": true
     }
   ]
 }

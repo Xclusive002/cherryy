@@ -71,6 +71,7 @@ export default function DiscoveryFeed() {
   const [isOnline, setIsOnline] = useState(true)
   const [error, setError] = useState('')
   const [feedback, setFeedback] = useState('')
+  const [lastSwipe, setLastSwipe] = useState<Candidate | null>(null)
   const [newMatch, setNewMatch] = useState<{ candidate: Candidate; matchId: string } | null>(null)
 
   const loadFeed = useCallback(async () => {
@@ -132,6 +133,7 @@ export default function DiscoveryFeed() {
         .object({ matched: z.boolean(), matchId: z.string().uuid().optional() })
         .parse(await response.json())
       setCandidates((current) => current.filter((item) => item.id !== candidate.id))
+      setLastSwipe(result.matched ? null : candidate)
       if (result.matched && result.matchId) {
         setNewMatch({ candidate, matchId: result.matchId })
       } else if (action === 'like') {
@@ -139,6 +141,31 @@ export default function DiscoveryFeed() {
       }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Your response could not be sent.')
+    } finally {
+      setIsResponding(false)
+    }
+  }
+
+  async function rewindLastSwipe() {
+    if (!lastSwipe || isResponding || !isOnline) return
+    setIsResponding(true)
+    setError('')
+    setFeedback('')
+    try {
+      const response = await fetch('/api/swipes/rewind', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ targetId: lastSwipe.id }),
+      })
+      if (!response.ok) {
+        throw new Error(await responseMessage(response, 'Your last response could not be rewound.'))
+      }
+      setLastSwipe(null)
+      await loadFeed()
+    } catch (reason) {
+      setError(
+        reason instanceof Error ? reason.message : 'Your last response could not be rewound.',
+      )
     } finally {
       setIsResponding(false)
     }
@@ -163,6 +190,16 @@ export default function DiscoveryFeed() {
         <p className="discovery-feed-message" role="status">
           You’re offline. Reconnect to load profiles or send a response.
         </p>
+      )}
+      {lastSwipe && (
+        <button
+          className="discovery-pass"
+          type="button"
+          disabled={isResponding || !isOnline}
+          onClick={() => void rewindLastSwipe()}
+        >
+          {isResponding ? 'Rewinding…' : 'Undo last response'}
+        </button>
       )}
       {error && (
         <div className="discovery-feed-empty" role="alert">

@@ -1,4 +1,4 @@
-import { asc, desc, eq, inArray, sql } from 'drizzle-orm'
+import { asc, eq, inArray, sql } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
 import { distanceBand, haversineKm } from '../../../shared/geo'
 import { getAuthDatabase } from '../../../server/db/auth-runtime'
@@ -89,12 +89,37 @@ export async function GET(request: Request) {
     }
 
     stage = 'queue:read'
-    const queue = await db
-      .select({ candidateId: feedQueue.candidateId, reasons: feedQueue.reasons })
-      .from(feedQueue)
-      .where(eq(feedQueue.userId, user.id))
-      .orderBy(desc(feedQueue.score), asc(feedQueue.candidateId))
-      .limit(limit)
+    const queue = await db.execute<{
+      candidateId: string
+      reasons: string[]
+    }>(sql`
+      SELECT queue.candidate_id::text AS "candidateId",
+             queue.reasons
+      FROM public.feed_queue queue
+      WHERE queue.user_id = ${user.id}::uuid
+      ORDER BY queue.score * CASE
+        WHEN EXISTS (
+          SELECT 1 FROM public.user_entitlements entitlement
+          WHERE entitlement.user_id = queue.candidate_id
+            AND entitlement.feature_key = 'profile_spotlight'
+            AND entitlement.source IN ('purchase', 'admin')
+            AND entitlement.available_at <= now()
+            AND entitlement.quantity_remaining > 0
+            AND (entitlement.expires_at IS NULL OR entitlement.expires_at > now())
+        ) THEN 1.8
+        WHEN EXISTS (
+          SELECT 1 FROM public.user_entitlements entitlement
+          WHERE entitlement.user_id = queue.candidate_id
+            AND entitlement.feature_key IN ('profile_boost', 'profile_boost_active')
+            AND (entitlement.source IN ('purchase', 'admin') OR entitlement.feature_key = 'profile_boost_active')
+            AND entitlement.available_at <= now()
+            AND entitlement.quantity_remaining > 0
+            AND (entitlement.expires_at IS NULL OR entitlement.expires_at > now())
+        ) THEN 1.3
+        ELSE 1.0
+      END DESC, queue.candidate_id
+      LIMIT ${limit}
+    `)
     if (!queue.length) return NextResponse.json({ candidates: [] })
 
     stage = 'candidate-query'

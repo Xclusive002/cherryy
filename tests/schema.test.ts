@@ -62,15 +62,44 @@ describe('schema constraints', () => {
     expect(migration).not.toContain('ENABLE ROW LEVEL SECURITY')
   })
 
-  it('creates private Reels media, adult-safe creator identifiers, and protected engagement tables', async () => {
+  it('archives retired Reels data without exposing it through the public schema', async () => {
     const { readFile } = await import('node:fs/promises')
-    const migration = (await readFile('drizzle/0010_reels.sql', 'utf8')).replaceAll('\r\n', '\n')
+    const historicalMigration = (await readFile('drizzle/0010_reels.sql', 'utf8')).replaceAll(
+      '\r\n',
+      '\n',
+    )
+    const archiveMigration = await readFile('drizzle/0011_archive_reels.sql', 'utf8')
 
-    expect(migration).toContain('ADD COLUMN IF NOT EXISTS public_id uuid')
-    expect(migration).toContain("VALUES (\n  'reels',\n  'reels',\n  false,\n  52428800")
-    expect(migration).toContain('duration_ms BETWEEN 1 AND 40000')
-    expect(migration).toContain('ALTER TABLE public.reel_posts ENABLE ROW LEVEL SECURITY')
-    expect(migration).toContain('ALTER TABLE public.reel_notifications ENABLE ROW LEVEL SECURITY')
-    expect(migration).toContain('ADD COLUMN IF NOT EXISTS reel_post_id uuid')
+    expect(historicalMigration).toContain('CREATE TABLE public.reel_posts')
+    expect(archiveMigration).toContain('CREATE SCHEMA cherryy_archive')
+    expect(archiveMigration).toContain('REVOKE ALL ON SCHEMA cherryy_archive')
+    expect(archiveMigration).toContain('INSERT INTO cherryy_archive.report_reel_links')
+    expect(archiveMigration).toContain('ALTER TABLE public.reports DROP COLUMN reel_post_id')
+    expect(archiveMigration).toContain('ALTER TABLE public.profiles DROP COLUMN public_id')
+    expect(archiveMigration).toContain('ALTER TABLE public.reel_posts SET SCHEMA cherryy_archive')
+    expect(archiveMigration).toContain('REVOKE ALL ON ALL TABLES IN SCHEMA cherryy_archive')
+  })
+
+  it('creates server-only monetization tables and immutable wallet history', async () => {
+    const { readFile } = await import('node:fs/promises')
+    const migration = (await readFile('drizzle/0012_monetization.sql', 'utf8')).replaceAll(
+      '\r\n',
+      '\n',
+    )
+
+    expect(migration).toContain('CREATE TABLE public.payment_transactions')
+    expect(migration).toContain('reference varchar(120) NOT NULL UNIQUE')
+    expect(migration).toContain('CREATE TABLE public.payment_webhook_events')
+    expect(migration).toContain('event_fingerprint char(64) NOT NULL UNIQUE')
+    expect(migration).not.toContain('payment_webhook_events_type_reference_unique')
+    expect(migration).toContain('CREATE TABLE public.wallet_transactions')
+    expect(migration).toContain('available_at timestamptz NOT NULL DEFAULT now()')
+    expect(migration).toContain('CREATE TRIGGER wallet_transactions_immutable')
+    expect(migration).toContain('CREATE TRIGGER monetization_admin_audit_immutable')
+    expect(migration).toContain('ALTER TABLE public.payment_transactions ENABLE ROW LEVEL SECURITY')
+    expect(migration).toContain("('starter', 'Starter', 500, 50000, false)")
+    expect(migration).toContain(
+      "('premium', 'Cherryy Premium', 'More visibility and control.', 550000, 1400000",
+    )
   })
 })

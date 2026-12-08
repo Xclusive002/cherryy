@@ -6,12 +6,11 @@ consent-forward. See the [Cherry design skill](./.github/skills/cherry-design/SK
 
 ## Current status
 
-The Next.js/Vercel migration is in progress. The App Router shell, email/password sign-in,
+The app runs on Next.js and Vercel, with Supabase and Upstash as managed services. The App Router shell, email/password sign-in,
 age checks, private photo uploads, signed photo delivery, PostGIS feed retrieval,
 transactional swipes, and the native Realtime chat flow are available. Remaining
 legacy API authorization, the full feature UI, and live deployment verification
-still need work. Keep existing Cloudflare resources and data until a tested
-cutover.
+still need work.
 See [MIGRATION.md](./MIGRATION.md) for status and risks.
 
 ## Stack
@@ -84,33 +83,64 @@ enable delivery. Confirm migrations 0004 and 0005 and private Realtime
 authorization in the target Supabase project before testing with two signed-in
 browsers.
 
-## Reels
+Reels have been removed from the current product. Migration
+`0011_archive_reels.sql` moves Reels-only records and their media references
+into the access-restricted `cherryy_archive` schema, preserves report links,
+and removes Reels-specific profile and report columns. It intentionally keeps
+the private `reels` Storage bucket and archived media objects so the migration
+does not destroy historical data. Account deletion removes a member's archived
+media objects before deleting their account.
 
-The Reels feed accepts private photo and video posts from active members who
-have completed the server-side 18+ check and verified their email. Viewing is
-limited to active, age-checked members; the email check is required to post,
-like, or comment. Reel creators use a separate public profile ID, not their
-Supabase Auth ID. Blocks and open underage reviews hide posts in both
-directions.
+## Membership, wallet, and store
 
-Run migration `0010_reels.sql` before deploying the feature. It creates the
-Reels, likes, comments, and in-app notification tables with RLS enabled, adds
-non-identifying creator IDs, and creates the private `reels` Storage bucket.
-Uploads go from the browser to Supabase Storage using short-lived signed
-upload URLs, so videos do not pass through a Vercel function. The server
-verifies file signatures and container duration before a video can appear:
-MP4 or WebM, at most 50 MB and 40 seconds. Photos accept JPEG, PNG, or WebP up
-to 8 MB, are converted to WebP, and remain private until an administrator
-approves them. Videos appear after the server checks them and can be reported
-or removed by an administrator. Keep all posts non-explicit; nudity and
-explicit sexual content are not allowed.
+The monetization routes use Paystack for NGN checkouts. Subscription, coin
+package, and store prices are read from the database; payment verification and
+webhooks confirm transactions server-side before granting membership or coins.
+Users can still discover, match, message mutual matches, and use safety tools
+without a paid plan. Wallet coins are non-transferable and non-withdrawable.
+Incognito visibility automatically returns to everyone when its paid period
+ends; hourly maintenance clears queued discovery entries so those profiles can
+re-enter feeds.
 
-Likes and comments create in-app Activity notifications. When `RESEND_API_KEY`
-and `EMAIL_FROM` are configured, Cherryy also sends generic email notices
-without including comment text or media. Admins can review pending Reel photos,
-take down published posts, remove comments, resolve reports, and review those
-actions in the existing audit log. Signed media URLs are short-lived and the
-Storage bucket must remain private.
+Before enabling checkout:
+
+1. Apply `drizzle/0011_archive_reels.sql` and
+   `drizzle/0012_monetization.sql` in order using the trusted migration
+   connection. Set `DIRECT_URL` to the confirmed Supabase direct connection,
+   review the pending SQL, then run `pnpm db:migrate`. Vercel builds do not run
+   migrations. Do not apply these migrations to production until a current
+   backup/PITR recovery point is confirmed.
+2. Create separate Paystack test and live API credentials. Locally, use test
+   credentials in the ignored `.env.local`; use test credentials in Vercel
+   Preview and live credentials only in the Production environment. Add
+   `PAYSTACK_SECRET_KEY`, `PAYSTACK_PUBLIC_KEY`, and
+   `PAYSTACK_WEBHOOK_SECRET` to the respective Vercel environment scopes.
+   The secret key and webhook secret are server-only. `PAYSTACK_PUBLIC_KEY`
+   is reserved for public client integrations; checkout currently redirects
+   to Paystack from a server-created authorization URL.
+3. Keep `NEXT_PUBLIC_APP_URL` set to the matching origin:
+   `http://localhost:3000` locally, the approved preview origin in Preview,
+   and `https://www.cherryy.name.ng` in Production. Also configure
+   `DATABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and the Upstash Redis
+   credentials required by the app's rate limits in each applicable scope.
+4. In Paystack **Settings → API Keys & Webhooks**, configure a webhook for
+   each environment. The production URL is
+   `https://www.cherryy.name.ng/api/webhooks/paystack`; use the matching
+   localhost or preview URL for non-production environments. Configure the
+   webhook secret that corresponds to that Paystack environment. Paystack's
+   `charge.success` event is verified with the Paystack API before fulfillment.
+5. Set `ADMIN_EMAILS` for super-admin access. Optionally set
+   `FINANCE_ADMIN_EMAILS` for audited financial writes and
+   `SUPPORT_ADMIN_EMAILS` for read-only monetization access. These are
+   comma-separated email allowlists and must be configured independently for
+   Preview and Production.
+
+Plan, coin package, and product records are seeded by
+`0012_monetization.sql`. Admins can manage packages and products and update
+the seeded plan details from `/admin/monetization`; existing paid periods
+retain their recorded transaction amount. Never change a production price
+until the corresponding Paystack recurring plan has been updated and verified
+in the same environment.
 
 ## Trust and safety checklist
 
@@ -121,7 +151,6 @@ Before launch, verify each control in the deployed environment:
 - [ ] Blocks are available from the [profile block route](./src/app/api/users/[id]/block/route.ts) and [chat block route](./src/app/api/matches/[id]/block/route.ts); verify both feed directions and chat access stop immediately.
 - [ ] Admin access is server-checked against `ADMIN_EMAILS` by [admin access](./src/server/admin-access.ts) and the [admin page](<./src/app/(admin)/admin/page.tsx>). Report resolution, photo moderation, and account status changes write an `audit_log` row in the same transaction through the [admin API routes](./src/app/api/admin/).
 - [ ] Photos stay in the private `photos` bucket. Uploads use the [manual moderation queue](./src/server/photo-moderation.ts) and moderation images are served with short-lived signed URLs by the [admin photo queue](./src/app/api/admin/photos/route.ts).
-- [ ] Reels use the separate private `reels` bucket and require migration 0010. Video signatures and duration are checked on the server; photos remain pending until admin approval. Test upload, email verification, likes/comments, block filtering, reporting, and admin takedown in a deployed Supabase environment.
 - [ ] Upstash limits cover [auth callbacks](./src/app/auth/callback/route.ts), [feed geo search](./src/app/api/feed/route.ts), [swipes](./src/app/api/swipes/route.ts), [uploads](./src/app/api/onboarding/photos/route.ts), [reports](./src/app/api/reports/route.ts), and [profile blocks](./src/app/api/users/[id]/block/route.ts). Chat sends also use the per-user/per-match [chat limiter](./src/server/chat-rate-limit.ts); legacy geo and auth endpoints use the [Hono middleware](./src/server/index.ts).
 - [ ] Country restrictions use `x-vercel-ip-country` in the [request proxy](./src/proxy.ts) and [country notice helper](./src/server/country-availability.ts). `BLOCKED_COUNTRIES` and all per-country notice text **require legal review before launch**.
 - [ ] Input schemas and limits are enforced at the relevant route boundaries; RLS is enabled by [migration 0001](./drizzle/0001_rls.sql), chat membership is scoped by [migration 0004](./drizzle/0004_chat_realtime.sql), and underage-review access is enforced by [migration 0005](./drizzle/0005_trust_safety_realtime.sql).

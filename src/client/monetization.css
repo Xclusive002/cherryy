@@ -1,0 +1,564 @@
+.monetization-page {
+  width: min(100% - 2rem, 72rem);
+  margin: 0 auto;
+  padding: clamp(1.5rem, 5vw, 4rem) 0;
+}
+
+.monetization-heading,
+.monetization-section-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.5rem;
+}
+
+.monetization-heading {
+  margin-bottom: 2rem;
+}
+
+.monetization-heading > div {
+  max-width: 46rem;
+}
+
+.monetization-heading h1,
+.subscription-heading h1 {
+  margin: 0;
+  font: 700 clamp(2.75rem, 8vw, 5rem)/0.98 var(--typeface-display);
+  letter-spacing: -0.06em;
+}
+
+.monetization-heading p:not(.home-eyebrow) {
+  max-width: 38rem;
+  color: var(--mist);
+  line-height: 1.55;
+}
+
+.monetization-back,
+.monetization-section-heading > p {
+  flex: none;
+  color: var(--mist);
+}
+
+.wallet-balance {
+  display: flex;
+  min-height: 12rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding: clamp(1.5rem, 5vw, 3rem);
+  border-left: 4px solid var(--orchid);
+  color: var(--ink);
+  background: var(--paper);
+}
+
+.wallet-balance p {
+  margin: 0 0 0.4rem;
+  color: color-mix(in srgb, var(--ink) 72%, var(--orchid));
+}
+
+.wallet-balance strong {
+  display: block;
+  font: 700 clamp(2.5rem, 7vw, 4.5rem)/1 var(--typeface-display);
+  letter-spacing: -0.055em;
+}
+
+.wallet-balance strong span {
+  font: 600 1rem/1 var(--typeface-body);
+  letter-spacing: 0;
+}
+
+.wallet-balance a {
+  min-height: 2.875rem;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.7rem 1rem;
+  border-radius: var(--radius-control);
+  color: var(--paper);
+  background: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.monetization-section {
+  margin-top: clamp(2.5rem, 6vw, 4.5rem);
+}
+
+.monetization-section-heading {
+  margin-bottom: 1.25rem;
+}
+
+.monetization-section-heading h2 {
+  margin: 0;
+  font: 650 clamp(1.75rem, 4vw, 2.5rem)/1.08 var(--typeface-display);
+  letter-spacing: -0.04em;
+}
+
+.coin-package-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 1rem;
+}
+
+.coin-package {
+  position: relative;
+  display: flex;
+  min-height: 17rem;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 1.5rem;
+  border-top: 1px solid color-mix(in srgb, var(--mist) 48%, transparent);
+  background: var(--ink-raised);
+}
+
+.coin-package.is-popular {
+  border-top: 3px solid var(--orchid);
+  background: color-mix(in srgb, var(--ink-raised) 85%, var(--orchid));
+}
+
+.coin-package-ribbon {
+  position: absolute;
+  top: 0.85rem;
+  right: 0.85rem;
+  color: var(--mist);
+  font-size: 0.8rem;
+}
+
+.coin-package h3,
+.store-product h3 {
+  margin: 0.4rem 0;
+  font: 650 1.5rem/1.1 var(--typeface-display);
+}
+
+.coin-package-amount {
+  margin: auto 0 0.4rem;
+  color: var(--paper);
+  font-size: 1.5rem;
+  font-weight: 650;
+}
+
+.coin-package > p:not(.coin-package-amount) {
+  color: var(--mist);
+}
+
+.coin-package .home-action {
+  width: 100%;
+  margin-top: 0.75rem;
+}
+
+.store-product-list {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.store-product {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding: 1.25rem 1.5rem;
+  border-left: 2px solid var(--ultramarine);
+  color: var(--paper);
+  background: var(--ink-raised);
+}
+
+.store-product p {
+  max-width: 40rem;
+  margin: 0.4rem 0 0.75rem;
+  color: var(--mist);
+  line-height: 1.45;
+}
+
+.store-buy-button {
+  min-width: 5.5rem;
+  min-height: 2.875rem;
+  padding: 0.65rem 1.1rem;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--paper);
+  background: var(--ultramarine);
+  font: 600 1rem/1 var(--typeface-body);
+  cursor: pointer;
+}
+
+.store-buy-button:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.monetization-table-wrap {
+  overflow-x: auto;
+  background: var(--ink-raised);
+}
+
+.monetization-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.monetization-table th,
+.monetization-table td {
+  min-width: 8rem;
+  padding: 0.9rem 1rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--mist) 24%, transparent);
+  vertical-align: top;
+}
+
+.monetization-table th {
+  color: var(--mist);
+  font-weight: 600;
+}
+
+.monetization-table td:first-child {
+  min-width: 14rem;
+}
+
+.purchase-history {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.purchase-history li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.35rem 1rem;
+  padding: 1rem;
+  border-left: 2px solid var(--orchid);
+  background: var(--ink-raised);
+}
+
+.purchase-history time {
+  grid-column: 1 / -1;
+  color: var(--mist);
+  font-size: 0.875rem;
+}
+
+.monetization-notice,
+.monetization-error,
+.monetization-empty {
+  margin: 1rem 0;
+  padding: 1rem 1.15rem;
+  border-left: 3px solid var(--orchid);
+  color: var(--mist);
+  background: var(--ink-raised);
+  line-height: 1.5;
+}
+
+.monetization-error {
+  border-left-color: var(--spark);
+  color: var(--paper);
+}
+
+.subscription-heading {
+  margin-bottom: 2rem;
+}
+
+.subscription-description {
+  max-width: 42rem;
+  color: var(--mist);
+  line-height: 1.55;
+}
+
+.subscription-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  align-items: stretch;
+  gap: 1rem;
+}
+
+.subscription-plan {
+  display: flex;
+  min-height: 28rem;
+  flex-direction: column;
+  padding: clamp(1.25rem, 4vw, 2rem);
+  border-top: 2px solid var(--ultramarine);
+  background: var(--ink-raised);
+}
+
+.subscription-plan.is-featured {
+  border-top-color: var(--orchid);
+  transform: translateY(-0.5rem);
+}
+
+.subscription-plan h2 {
+  margin: 0;
+  font: 650 2rem/1.05 var(--typeface-display);
+}
+
+.subscription-plan > p {
+  color: var(--mist);
+  line-height: 1.5;
+}
+
+.subscription-plan ul {
+  display: grid;
+  gap: 0.55rem;
+  margin: 1rem 0 1.5rem;
+  padding-left: 1.2rem;
+  color: var(--mist);
+}
+
+.subscription-prices {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: auto;
+}
+
+.subscription-prices button,
+.subscription-cancel {
+  min-height: 2.875rem;
+  padding: 0.65rem 1rem;
+  border: 1px solid var(--orchid);
+  border-radius: var(--radius-control);
+  color: var(--paper);
+  background: transparent;
+  font: 600 1rem/1.2 var(--typeface-body);
+  cursor: pointer;
+}
+
+.subscription-prices button:first-child {
+  border-color: transparent;
+  background: var(--ultramarine);
+}
+
+.subscription-current {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1.5rem;
+  margin-bottom: 2rem;
+  padding: 1.5rem;
+  border-left: 3px solid var(--orchid);
+  background: var(--ink-raised);
+}
+
+.subscription-current h2 {
+  margin: 0;
+  font: 650 1.75rem/1.1 var(--typeface-display);
+}
+
+.subscription-current p {
+  color: var(--mist);
+}
+
+.monetization-admin {
+  width: min(100% - 2rem, 84rem);
+  margin: 0 auto;
+  padding: clamp(1.5rem, 5vw, 4rem) 0;
+}
+
+.monetization-admin-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.5rem;
+  margin-bottom: 2rem;
+}
+
+.monetization-admin-heading h1 {
+  margin: 0;
+  font: 700 clamp(2.75rem, 8vw, 5rem)/0.98 var(--typeface-display);
+  letter-spacing: -0.06em;
+}
+
+.monetization-admin-heading a {
+  color: var(--mist);
+}
+
+.monetization-admin-tabs {
+  margin-bottom: 1.5rem;
+}
+
+.monetization-admin-content {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.monetization-admin-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.6rem;
+}
+
+.monetization-admin-stats article {
+  display: grid;
+  min-height: 7rem;
+  align-content: space-between;
+  gap: 1rem;
+  padding: 1rem;
+  border-top: 2px solid var(--ultramarine);
+  background: var(--ink-raised);
+}
+
+.monetization-admin-stats article:first-child,
+.monetization-admin-stats article:nth-child(2) {
+  border-top-color: var(--orchid);
+}
+
+.monetization-admin-stats span {
+  color: var(--mist);
+}
+
+.monetization-admin-stats strong {
+  font: 650 1.65rem/1.1 var(--typeface-display);
+}
+
+.monetization-admin-tools {
+  display: flex;
+  align-items: flex-end;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.25rem;
+}
+
+.monetization-admin-tools label,
+.monetization-admin-filter,
+.monetization-admin-form label {
+  display: grid;
+  gap: 0.4rem;
+  color: var(--mist);
+}
+
+.monetization-admin-tools input,
+.monetization-admin-tools select,
+.monetization-admin-filter select,
+.monetization-admin-form input,
+.monetization-admin-form select,
+.monetization-admin-form textarea {
+  min-width: 13rem;
+  min-height: 2.875rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid color-mix(in srgb, var(--mist) 48%, transparent);
+  border-radius: var(--radius-small);
+  color: var(--paper);
+  background: var(--ink-raised);
+  font: inherit;
+}
+
+.monetization-admin-form textarea {
+  min-height: 5rem;
+  resize: vertical;
+}
+
+.monetization-admin-table h2,
+.monetization-admin-form h2 {
+  margin: 0 0 1rem;
+  font: 650 1.75rem/1.1 var(--typeface-display);
+}
+
+.monetization-admin-table .monetization-table {
+  min-width: 48rem;
+}
+
+.monetization-admin-table .monetization-table td {
+  max-width: 24rem;
+  overflow-wrap: anywhere;
+}
+
+.monetization-admin-form {
+  display: grid;
+  max-width: 46rem;
+  gap: 1rem;
+  padding: clamp(1rem, 3vw, 1.75rem);
+  border-left: 3px solid var(--orchid);
+  background: var(--ink-raised);
+}
+
+.monetization-admin-form .home-action {
+  justify-self: start;
+}
+
+.monetization-admin-check {
+  display: flex !important;
+  min-height: 2.875rem;
+  align-items: center;
+  gap: 0.75rem !important;
+}
+
+.monetization-admin-check input {
+  min-width: 1.25rem;
+  min-height: 1.25rem;
+  accent-color: var(--orchid);
+}
+
+.monetization-row-actions {
+  display: flex;
+  min-width: 10rem;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.monetization-row-actions button {
+  min-height: 2.5rem;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--orchid);
+  border-radius: var(--radius-control);
+  color: var(--paper);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .monetization-page {
+    width: min(100% - 1.25rem, 72rem);
+  }
+
+  .monetization-heading,
+  .monetization-section-heading,
+  .wallet-balance,
+  .subscription-current {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .monetization-heading {
+    gap: 0.75rem;
+  }
+
+  .store-product {
+    align-items: flex-start;
+    padding: 1rem;
+  }
+
+  .subscription-plan.is-featured {
+    transform: none;
+  }
+
+  .monetization-admin {
+    width: min(100% - 1.25rem, 84rem);
+  }
+
+  .monetization-admin-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .monetization-admin-tools {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .monetization-admin-tools label,
+  .monetization-admin-tools input,
+  .monetization-admin-tools select {
+    width: 100%;
+  }
+
+  .purchase-history li {
+    grid-template-columns: 1fr;
+  }
+
+  .purchase-history time {
+    grid-column: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .subscription-plan.is-featured {
+    transform: none;
+  }
+}

@@ -5,14 +5,26 @@ import { PENDING_SIGNUP_COOKIE, readPendingSignupUserId } from './server/auth/pe
 import { countryNoticeForCode } from './server/country-availability'
 
 function isAdminEmail(email: string | undefined): boolean {
+  return hasEmailInList(email, process.env.ADMIN_EMAILS)
+}
+
+function hasEmailInList(email: string | undefined, list: string | undefined): boolean {
   if (!email) return false
   const admins = new Set(
-    (process.env.ADMIN_EMAILS ?? '')
+    (list ?? '')
       .split(',')
       .map((value) => value.trim().toLowerCase())
       .filter(Boolean),
   )
   return admins.has(email.toLowerCase())
+}
+
+function canAccessMonetization(email: string | undefined): boolean {
+  return (
+    isAdminEmail(email) ||
+    hasEmailInList(email, process.env.FINANCE_ADMIN_EMAILS) ||
+    hasEmailInList(email, process.env.SUPPORT_ADMIN_EMAILS)
+  )
 }
 
 export async function proxy(request: NextRequest) {
@@ -77,7 +89,10 @@ export async function proxy(request: NextRequest) {
     : protectedRedirect(pathname, {
         authenticated: Boolean(user),
         ageConfirmed,
-        isAdmin: isAdminEmail(user?.email),
+        isAdmin:
+          isAdminEmail(user?.email) ||
+          ((pathname === '/admin/monetization' || pathname.startsWith('/admin/monetization/')) &&
+            canAccessMonetization(user?.email)),
       })
 
   if (destination) {
@@ -99,9 +114,9 @@ export const config = {
     '/matches/:path*',
     '/chat/:path*',
     '/profile/:path*',
-    '/reels/:path*',
-    '/creators/:path*',
-    '/notifications/:path*',
+    '/wallet/:path*',
+    '/store/:path*',
+    '/subscriptions/:path*',
     '/api/:path*',
   ],
 }

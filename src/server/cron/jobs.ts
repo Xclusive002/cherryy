@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm'
+import { and, eq, inArray, lt, or, sql } from 'drizzle-orm'
 import { getAuthDatabase } from '../db/auth-runtime'
 import {
   accountDeletionRequests,
@@ -6,7 +6,6 @@ import {
   cronJobState,
   feedQueue,
   photos,
-  reelUploads,
   reports,
   travelLocations,
 } from '../db/schema'
@@ -156,37 +155,63 @@ export async function runHourlyMaintenance() {
     .delete(travelLocations)
     .where(lt(travelLocations.expiresAt, new Date()))
     .returning({ userId: travelLocations.userId })
-  const expiredReelUploads = await db
-    .select({ id: reelUploads.id, storageKey: reelUploads.storageKey })
-    .from(reelUploads)
-    .where(and(lt(reelUploads.expiresAt, new Date()), isNull(reelUploads.completedAt)))
-    .limit(100)
-  if (expiredReelUploads.length) {
-    const { error } = await createSupabaseAdminClient()
-      .storage.from('reels')
-      .remove(expiredReelUploads.map((upload) => upload.storageKey))
-    if (error) throw error
-    await db.delete(reelUploads).where(
+  const expiredSubscriptions = await db.execute(sql`
+    UPDATE public.user_subscriptions
+    SET status = 'expired',
+        updated_at = now()
+    WHERE status IN ('active', 'past_due', 'cancel_at_period_end')
+      AND current_period_end IS NOT NULL
+      AND current_period_end <= now()
+    RETURNING 1
+  `)
+  const restoredIncognitoProfiles = await db.execute<{ id: string }>(sql`
+    UPDATE public.preferences preference
+    SET visibility = 'everyone', updated_at = now()
+    WHERE preference.visibility = 'hidden'
+      AND NOT EXISTS (
+        SELECT 1
+        FROM public.user_subscriptions subscription
+        INNER JOIN public.subscription_plans plan ON plan.id = subscription.plan_id
+        WHERE subscription.user_id = preference.profile_id
+          AND plan.code IN ('plus', 'premium')
+          AND subscription.status IN ('active', 'past_due', 'cancel_at_period_end')
+          AND subscription.current_period_end > now()
+      )
+    RETURNING preference.profile_id::text AS "id"
+  `)
+  if (restoredIncognitoProfiles.length) {
+    await db.delete(feedQueue).where(
       inArray(
-        reelUploads.id,
-        expiredReelUploads.map((upload) => upload.id),
+        feedQueue.candidateId,
+        restoredIncognitoProfiles.map(({ id }) => id),
       ),
     )
   }
-  await db
-    .delete(reelUploads)
-    .where(
-      and(
-        lt(reelUploads.completedAt, new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)),
-        sql`${reelUploads.completedAt} IS NOT NULL`,
-      ),
-    )
-
+  await db.execute(sql`
+    UPDATE public.payment_transactions
+    SET status = 'failed',
+        failure_reason = 'checkout_expired',
+        updated_at = now()
+    WHERE status = 'pending'
+      AND created_at <= now() - interval '48 hours'
+  `)
+  await db.execute(sql`
+    UPDATE public.user_subscriptions subscription
+    SET status = 'cancelled', updated_at = now()
+    WHERE subscription.status = 'pending'
+      AND subscription.created_at <= now() - interval '48 hours'
+      AND NOT EXISTS (
+        SELECT 1 FROM public.payment_transactions payment
+        WHERE payment.metadata->>'subscriptionId' = subscription.id::text
+          AND payment.status IN ('pending', 'processing')
+      )
+  `)
   return {
     decayedVectors: decayed.length,
     resetDailyCounters: reset.length,
     expiredTravelModes: expiredTravel.length,
-    expiredReelUploads: expiredReelUploads.length,
+    expiredSubscriptions: expiredSubscriptions.length,
+    restoredIncognitoProfiles: restoredIncognitoProfiles.length,
   }
 }
 
@@ -243,31 +268,31 @@ async function deleteAccount(job: DeletionJob) {
     if (error) throw error
   }
 
-  const storedReels = await db.execute<{
+  const archivedMedia = await db.execute<{
     storageKey: string
     thumbnailStorageKey: string | null
   }>(sql`
     SELECT "storage_key" AS "storageKey",
            "thumbnail_storage_key" AS "thumbnailStorageKey"
-    FROM public.reel_posts
+    FROM cherryy_archive.reel_posts
     WHERE "creator_id" = ${job.userId}::uuid
     UNION ALL
     SELECT "storage_key" AS "storageKey",
            NULL::text AS "thumbnailStorageKey"
-    FROM public.reel_uploads
+    FROM cherryy_archive.reel_uploads
     WHERE "user_id" = ${job.userId}::uuid
   `)
-  const reelStorageKeys = [
+  const archivedStorageKeys = [
     ...new Set(
-      storedReels.flatMap(({ storageKey, thumbnailStorageKey }) =>
+      archivedMedia.flatMap(({ storageKey, thumbnailStorageKey }) =>
         thumbnailStorageKey ? [storageKey, thumbnailStorageKey] : [storageKey],
       ),
     ),
   ]
-  if (reelStorageKeys.length) {
+  if (archivedStorageKeys.length) {
     const { error } = await createSupabaseAdminClient()
       .storage.from('reels')
-      .remove(reelStorageKeys)
+      .remove(archivedStorageKeys)
     if (error) throw error
   }
 

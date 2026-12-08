@@ -1,4 +1,5 @@
 import { createSupabaseServerClient } from './supabase/server'
+import { NextResponse } from 'next/server'
 
 export interface AdminIdentity {
   id: string
@@ -27,4 +28,58 @@ export async function getAuthenticatedIdentity(): Promise<AdminIdentity | null> 
 export async function getAdminIdentity(): Promise<AdminIdentity | null> {
   const identity = await getAuthenticatedIdentity()
   return identity && isAdminEmail(identity.email) ? identity : null
+}
+
+function isInEmailList(email: string, value: string | undefined): boolean {
+  return new Set(
+    (value ?? '')
+      .split(',')
+      .map((item) => item.trim().toLowerCase())
+      .filter(Boolean),
+  ).has(email.toLowerCase())
+}
+
+export type MonetizationAdminRole = 'super_admin' | 'finance_admin' | 'support_admin'
+
+type MonetizationAdminResult =
+  | { identity: AdminIdentity; role: MonetizationAdminRole; response: null }
+  | { identity: AdminIdentity | null; role: MonetizationAdminRole | null; response: NextResponse }
+
+export async function getMonetizationAdmin(
+  write = false,
+  supportPaymentHistory = false,
+): Promise<MonetizationAdminResult> {
+  const identity = await getAuthenticatedIdentity()
+  if (!identity) {
+    return {
+      identity: null,
+      role: null,
+      response: NextResponse.json(
+        { error: 'Sign in to access monetization administration.' },
+        { status: 401 },
+      ),
+    }
+  }
+  const role: MonetizationAdminRole | null = isAdminEmail(identity.email)
+    ? 'super_admin'
+    : isInEmailList(identity.email, process.env.FINANCE_ADMIN_EMAILS)
+      ? 'finance_admin'
+      : isInEmailList(identity.email, process.env.SUPPORT_ADMIN_EMAILS)
+        ? 'support_admin'
+        : null
+  if (
+    !role ||
+    (write && role === 'support_admin') ||
+    (role === 'support_admin' && !supportPaymentHistory)
+  ) {
+    return {
+      identity,
+      role,
+      response: NextResponse.json(
+        { error: 'You do not have permission for this action.' },
+        { status: 403 },
+      ),
+    }
+  }
+  return { identity, role, response: null }
 }

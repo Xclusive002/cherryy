@@ -5,14 +5,13 @@ import { useEffect, useState } from 'react'
 import LoadingIndicator from './loading-indicator'
 import '../client/admin.css'
 
-type AdminTab = 'reports' | 'photos' | 'reels' | 'users' | 'audit'
+type AdminTab = 'reports' | 'photos' | 'users' | 'audit'
 
 interface AdminReport {
   id: string
   reporterEmail: string | null
   targetEmail: string | null
   targetId: string
-  reelPostId: string | null
   reason: string
   details: string | null
   status: string
@@ -25,19 +24,6 @@ interface PendingPhoto {
   email: string
   imageUrl: string | null
   createdAt: number
-}
-
-interface AdminReel {
-  id: string
-  displayName: string
-  email: string
-  mediaType: 'photo' | 'video'
-  mediaUrl: string | null
-  thumbnailUrl: string | null
-  caption: string
-  moderationStatus: string
-  createdAt: number
-  comments: Array<{ id: string; authorEmail: string; body: string }>
 }
 
 interface AdminUser {
@@ -60,7 +46,6 @@ interface AuditAction {
 type AdminData =
   | { tab: 'reports'; rows: AdminReport[] }
   | { tab: 'photos'; rows: PendingPhoto[] }
-  | { tab: 'reels'; rows: AdminReel[] }
   | { tab: 'users'; rows: AdminUser[] }
   | { tab: 'audit'; rows: AuditAction[] }
 
@@ -85,10 +70,6 @@ async function loadTab(tab: AdminTab, search: string, signal: AbortSignal): Prom
   if (tab === 'photos') {
     const result = await requestJson<{ photos: PendingPhoto[] }>('/api/admin/photos', signal)
     return { tab, rows: result.photos }
-  }
-  if (tab === 'reels') {
-    const result = await requestJson<{ reels: AdminReel[] }>('/api/admin/reels', signal)
-    return { tab, rows: result.reels }
   }
   if (tab === 'users') {
     const result = await requestJson<{ users: AdminUser[] }>(
@@ -125,7 +106,6 @@ export default function TrustSafetyConsole() {
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const [refresh, setRefresh] = useState(0)
-  const [focusReelId, setFocusReelId] = useState('')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -168,7 +148,6 @@ export default function TrustSafetyConsole() {
   const tabs: ReadonlyArray<readonly [AdminTab, string]> = [
     ['reports', 'Reports'],
     ['photos', 'Profile photos'],
-    ['reels', 'Reels'],
     ['users', 'People'],
     ['audit', 'Audit log'],
   ]
@@ -185,12 +164,15 @@ export default function TrustSafetyConsole() {
         <a className="cherry-text-link" href="/app">
           Back to discovery
         </a>
+        <a className="admin-monetization-link" href="/admin/monetization">
+          Monetization
+        </a>
       </header>
 
       <section className="admin-intro">
         <p className="home-eyebrow">Review with care</p>
         <h1>Keep the room safe.</h1>
-        <p>Review reports, remove unsafe posts, and moderate comments from one safety desk.</p>
+        <p>Review member reports and profile photos, and manage accounts from one safety desk.</p>
       </section>
 
       <nav className="admin-tabs" aria-label="Safety desk sections">
@@ -238,18 +220,6 @@ export default function TrustSafetyConsole() {
                     <h3>{report.targetEmail ?? 'Cherryy member'}</h3>
                     <p>Reported by {report.reporterEmail ?? 'Cherryy member'}</p>
                     {report.details && <blockquote>{report.details}</blockquote>}
-                    {report.reelPostId && (
-                      <button
-                        className="admin-button is-quiet"
-                        type="button"
-                        onClick={() => {
-                          setFocusReelId(report.reelPostId ?? '')
-                          setTab('reels')
-                        }}
-                      >
-                        Review reported post
-                      </button>
-                    )}
                     <small>{formatTime(report.createdAt)}</small>
                   </div>
                   <div className="admin-actions">
@@ -364,136 +334,6 @@ export default function TrustSafetyConsole() {
               !loading &&
               !error &&
               data?.tab === 'photos' && <p>No photos are waiting for review.</p>
-            )}
-          </div>
-        )}
-
-        {tab === 'reels' && (
-          <div className="admin-list">
-            <h2>Photo and video posts</h2>
-            {loading ? (
-              <LoadingIndicator label="Loading Reel posts…" variant="list" />
-            ) : data?.tab === 'reels' && data.rows.length ? (
-              data.rows.map((reel) => (
-                <article
-                  className={`admin-reel ${focusReelId === reel.id ? 'is-priority' : ''}`}
-                  id={`admin-reel-${reel.id}`}
-                  key={reel.id}
-                >
-                  <div className="admin-reel-media">
-                    {reel.mediaUrl ? (
-                      reel.mediaType === 'video' ? (
-                        <video
-                          controls
-                          playsInline
-                          preload="metadata"
-                          poster={reel.thumbnailUrl ?? undefined}
-                          src={reel.mediaUrl}
-                        />
-                      ) : (
-                        <Image
-                          src={reel.mediaUrl}
-                          alt={`Photo post from ${reel.displayName}`}
-                          width={320}
-                          height={400}
-                          unoptimized
-                        />
-                      )
-                    ) : (
-                      <div className="admin-photo-unavailable">Media could not be opened.</div>
-                    )}
-                  </div>
-                  <div className="admin-reel-details">
-                    <p className="admin-report-reason">
-                      {reel.moderationStatus} {reel.mediaType}
-                    </p>
-                    <h3>{reel.displayName}</h3>
-                    <p>{reel.email}</p>
-                    {reel.caption && <p>{reel.caption}</p>}
-                    <small>{formatTime(reel.createdAt)}</small>
-                    <div className="admin-actions">
-                      {reel.moderationStatus === 'pending' ? (
-                        <>
-                          <button
-                            className="admin-button"
-                            type="button"
-                            disabled={acting || !reel.mediaUrl}
-                            onClick={() =>
-                              void performAction(
-                                `/api/admin/reels/${encodeURIComponent(reel.id)}/moderate`,
-                                { status: 'approved' },
-                                'Reel photo approved.',
-                              )
-                            }
-                          >
-                            Approve photo
-                          </button>
-                          <button
-                            className="admin-button is-danger"
-                            type="button"
-                            disabled={acting || !reel.mediaUrl}
-                            onClick={() =>
-                              void performAction(
-                                `/api/admin/reels/${encodeURIComponent(reel.id)}/moderate`,
-                                { status: 'rejected' },
-                                'Reel photo rejected.',
-                                'Reject this photo? It will not be shown.',
-                              )
-                            }
-                          >
-                            Reject photo
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          className="admin-button is-danger"
-                          type="button"
-                          disabled={acting}
-                          onClick={() =>
-                            void performAction(
-                              `/api/admin/reels/${encodeURIComponent(reel.id)}/remove`,
-                              undefined,
-                              'Post removed from Reels.',
-                              'Remove this post from the feed and creator profile?',
-                            )
-                          }
-                        >
-                          Take down post
-                        </button>
-                      )}
-                    </div>
-                    {reel.comments.length > 0 && (
-                      <div className="admin-reel-comments">
-                        <h4>Recent comments</h4>
-                        {reel.comments.map((comment) => (
-                          <div className="admin-reel-comment" key={comment.id}>
-                            <p>
-                              <strong>{comment.authorEmail}</strong> {comment.body}
-                            </p>
-                            <button
-                              className="admin-button is-quiet"
-                              type="button"
-                              disabled={acting}
-                              onClick={() =>
-                                void performAction(
-                                  `/api/admin/reels/comments/${encodeURIComponent(comment.id)}/remove`,
-                                  undefined,
-                                  'Comment removed.',
-                                  'Remove this comment?',
-                                )
-                              }
-                            >
-                              Remove comment
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </article>
-              ))
-            ) : (
-              !loading && <p>No Reel posts need action.</p>
             )}
           </div>
         )}

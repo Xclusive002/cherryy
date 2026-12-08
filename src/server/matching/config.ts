@@ -8,7 +8,7 @@ export const matchingConfig = {
     reciprocity: 0.1,
     activity: 0.05,
   },
-  dailyLikeLimit: 100,
+  dailyLikeLimit: 20,
   queueSize: 50,
   rebuildThreshold: 10,
   candidateLimit: 300,

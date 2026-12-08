@@ -13,7 +13,6 @@ interface ReportRow extends Record<string, unknown> {
   reporterEmail: string | null
   targetEmail: string | null
   targetId: string
-  reelPostId: string | null
   reason: string
   details: string | null
   status: string
@@ -36,7 +35,6 @@ export async function GET(request: Request) {
            reporter."email" AS "reporterEmail",
            target."email" AS "targetEmail",
            report."target_id"::text AS "targetId",
-           report."reel_post_id"::text AS "reelPostId",
            report."reason"::text AS "reason",
            report."details" AS "details",
            report."status"::text AS "status",

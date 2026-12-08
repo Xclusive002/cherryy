@@ -13,6 +13,7 @@ import { isAdultOnDate, isValidDateOfBirth, createUlid } from './auth-helpers'
 import type { Env } from './env'
 import type { AuthUser } from './session'
 import { countryNoticeFor } from './trust-safety'
+import { getCurrentPlanCode } from './monetization/entitlements'
 
 export const settingsRoutes = new Hono<{ Bindings: Env; Variables: { user: AuthUser | null } }>()
 
@@ -245,6 +246,12 @@ settingsRoutes.put('/profile', async (context) => {
     .first<{ dob: string }>()
   if (!profile || !isValidDateOfBirth(profile.dob) || !isAdultOnDate(profile.dob)) {
     return context.json({ error: 'A verified adult profile is required to make edits.' }, 403)
+  }
+  if (body.data.visibility === 'hidden' && (await getCurrentPlanCode(user.id)) === 'free') {
+    return context.json(
+      { error: 'Incognito visibility is a Plus feature. Upgrade to hide your profile.' },
+      403,
+    )
   }
   const city = await context.env.DB.prepare(
     `SELECT c.id, c.name, c.state_id AS stateId, s.name AS stateName,

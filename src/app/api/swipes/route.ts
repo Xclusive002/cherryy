@@ -5,11 +5,15 @@ import { isSameOriginRequest } from '../../../server/auth/access'
 import { getAuthDatabase } from '../../../server/db/auth-runtime'
 import { feedQueue, matches, swipes, userSignals } from '../../../server/db/schema'
 import { updateAffinity } from '../../../server/matching/affinity'
-import { matchingConfig } from '../../../server/matching/config'
 import { candidateQuery, loadMatchUser } from '../../../server/matching/postgres'
 import { normalizeMatchPair } from '../../../server/matching/pair'
 import { createSupabaseServerClient } from '../../../server/supabase/server'
 import { enforceRateLimit } from '../../../server/upstash-rate-limit'
+import { currentPlanCodeQuery } from '../../../server/monetization/entitlements'
+import {
+  dailyLikeLimitForPlan,
+  weeklySuperLikeLimitForPlan,
+} from '../../../server/monetization/limits'
 
 export const runtime = 'nodejs'
 
@@ -122,6 +126,8 @@ export async function POST(request: Request) {
       }
 
       if (action !== 'pass') {
+        const planRows = await tx.execute<{ planCode: string }>(currentPlanCodeQuery(user.id))
+        const planCode = planRows[0]?.planCode ?? 'free'
         const countRows = await tx.execute<{ count: number }>(sql`
           SELECT count(*)::int AS "count"
           FROM public.swipes swipe
@@ -135,8 +141,43 @@ export async function POST(request: Request) {
               ) AT TIME ZONE COALESCE(profile."timezone", 'UTC')
             )
         `)
-        if (Number(countRows[0]?.count ?? 0) >= matchingConfig.dailyLikeLimit) {
+        const dailyLikeLimit = dailyLikeLimitForPlan(planCode)
+        if (dailyLikeLimit !== null && Number(countRows[0]?.count ?? 0) >= dailyLikeLimit) {
           throw new SwipeRejected('Daily like limit reached. Try again tomorrow.', 429)
+        }
+
+        if (action === 'super') {
+          const weeklyLimit = weeklySuperLikeLimitForPlan(planCode)
+          const weeklyRows = await tx.execute<{ count: number }>(sql`
+            SELECT count(*)::int AS "count"
+            FROM public.swipes
+            WHERE actor_id = ${user.id}::uuid
+              AND action = 'super'
+              AND created_at >= now() - interval '7 days'
+          `)
+          if (Number(weeklyRows[0]?.count ?? 0) >= weeklyLimit) {
+            const available = await tx.execute<{ id: string }>(sql`
+              SELECT id::text AS "id"
+              FROM public.user_entitlements
+              WHERE user_id = ${user.id}::uuid
+                AND feature_key = 'super_like'
+                AND source IN ('purchase', 'admin')
+                AND available_at <= now()
+                AND quantity_remaining > 0
+                AND (expires_at IS NULL OR expires_at > now())
+              ORDER BY expires_at ASC NULLS LAST, created_at ASC
+              LIMIT 1
+              FOR UPDATE SKIP LOCKED
+            `)
+            if (!available[0]) {
+              throw new SwipeRejected('You have used your available Super Likes.', 403)
+            }
+            await tx.execute(sql`
+              UPDATE public.user_entitlements
+              SET quantity_remaining = quantity_remaining - 1
+              WHERE id = ${available[0].id}::uuid
+            `)
+          }
         }
       }
 

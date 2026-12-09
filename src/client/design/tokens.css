@@ -11,6 +11,16 @@
   --paper-ink: #211b46;
   --paper-muted: #514a78;
   --focus-ring: var(--paper);
+  --bg: var(--ink);
+  --surface: var(--ink-raised);
+  --surface-2: var(--ink-soft);
+  --text: var(--paper);
+  --text-muted: var(--mist);
+  --primary: var(--orchid);
+  --accent: var(--ultramarine);
+  --danger: var(--spark);
+  --success: #56d6a0;
+  --ring-gradient: linear-gradient(135deg, var(--ultramarine), var(--orchid));
   --typeface-display: 'Fraunces Variable', Georgia, serif;
   --typeface-body: 'Instrument Sans Variable', Arial, sans-serif;
   --type-caption: 0.875rem;
@@ -54,6 +64,24 @@
 html {
   min-width: 0;
   background: var(--ink);
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --ink: #f3f1fb;
+    --ultramarine: #2636d9;
+    --orchid: #6826ce;
+    --mist: #514c68;
+    --paper: #1b1740;
+    --spark: #c61f51;
+    --ink-raised: #ffffff;
+    --ink-soft: #e8e5f4;
+    --paper-ink: #f1eeff;
+    --paper-muted: #c9c4df;
+    --focus-ring: #2636d9;
+    --success: #146c4a;
+  }
 }
 
 body {

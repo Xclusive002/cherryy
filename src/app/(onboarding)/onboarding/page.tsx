@@ -33,7 +33,7 @@ export default async function OnboardingPage() {
       .from(profiles)
       .where(eq(profiles.id, userId))
       .limit(1)
-    if (profile?.onboardingDoneAt) redirect('/app')
+    if (profile?.onboardingDoneAt) redirect('/camera')
   }
 
   return (

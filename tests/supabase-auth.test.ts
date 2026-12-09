@@ -581,7 +581,7 @@ describe('Supabase authentication', () => {
     expect(insertValues).toHaveBeenCalledWith({ id: user.id, status: 'pending' })
   })
 
-  it('sends a verified user with completed onboarding to the app', async () => {
+  it('sends a verified user with completed onboarding to the camera', async () => {
     authMocks.exchangeCodeForSession.mockResolvedValue({ error: null })
     authMocks.getUser.mockResolvedValue({
       data: {
@@ -609,7 +609,7 @@ describe('Supabase authentication', () => {
     })
     const response = await GET(request)
 
-    expect(response.headers.get('location')).toBe('http://localhost:3000/app')
+    expect(response.headers.get('location')).toBe('http://localhost:3000/camera')
   })
 
   it('deletes a signed-in pending account when server-side DOB verification fails', async () => {

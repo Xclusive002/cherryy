@@ -20,8 +20,7 @@
   max-width: 46rem;
 }
 
-.monetization-heading h1,
-.subscription-heading h1 {
+.monetization-heading h1 {
   margin: 0;
   font: 700 clamp(2.75rem, 8vw, 5rem)/0.98 var(--typeface-display);
   letter-spacing: -0.06em;
@@ -33,7 +32,6 @@
   line-height: 1.55;
 }
 
-.monetization-back,
 .monetization-section-heading > p {
   flex: none;
   color: var(--mist);
@@ -65,18 +63,6 @@
 .wallet-balance strong span {
   font: 600 1rem/1 var(--typeface-body);
   letter-spacing: 0;
-}
-
-.wallet-balance a {
-  min-height: 2.875rem;
-  display: inline-flex;
-  align-items: center;
-  padding: 0.7rem 1rem;
-  border-radius: var(--radius-control);
-  color: var(--paper);
-  background: var(--ink);
-  font-weight: 600;
-  text-decoration: none;
 }
 
 .monetization-section {
@@ -168,23 +154,6 @@
   line-height: 1.45;
 }
 
-.store-buy-button {
-  min-width: 5.5rem;
-  min-height: 2.875rem;
-  padding: 0.65rem 1.1rem;
-  border: 0;
-  border-radius: var(--radius-control);
-  color: var(--paper);
-  background: var(--ultramarine);
-  font: 600 1rem/1 var(--typeface-body);
-  cursor: pointer;
-}
-
-.store-buy-button:disabled {
-  cursor: wait;
-  opacity: 0.7;
-}
-
 .monetization-table-wrap {
   overflow-x: auto;
   background: var(--ink-raised);
@@ -252,10 +221,6 @@
   color: var(--paper);
 }
 
-.subscription-heading {
-  margin-bottom: 2rem;
-}
-
 .subscription-description {
   max-width: 42rem;
   color: var(--mist);
@@ -305,23 +270,6 @@
   display: grid;
   gap: 0.5rem;
   margin-top: auto;
-}
-
-.subscription-prices button,
-.subscription-cancel {
-  min-height: 2.875rem;
-  padding: 0.65rem 1rem;
-  border: 1px solid var(--orchid);
-  border-radius: var(--radius-control);
-  color: var(--paper);
-  background: transparent;
-  font: 600 1rem/1.2 var(--typeface-body);
-  cursor: pointer;
-}
-
-.subscription-prices button:first-child {
-  border-color: transparent;
-  background: var(--ultramarine);
 }
 
 .subscription-current {

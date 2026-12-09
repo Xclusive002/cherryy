@@ -2,12 +2,18 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 
 const navigationItems = [
-  { id: 'discovery', label: 'Discovery', mobileLabel: 'Discover', href: '/app' },
-  { id: 'chats', label: 'Chats', mobileLabel: 'Chats', href: '/matches' },
-  { id: 'profile', label: 'Profile', mobileLabel: 'Profile', href: '/profile' },
+  { id: 'discovery', label: 'Discover', href: '/app' },
+  { id: 'chats', label: 'Chats', href: '/matches' },
+  { id: 'profile', label: 'Profile', href: '/profile' },
 ] as const
 
-type AppTab = (typeof navigationItems)[number]['id']
+const moreItems = [
+  { id: 'membership', label: 'Membership', href: '/subscriptions' },
+  { id: 'store', label: 'Store', href: '/store' },
+  { id: 'wallet', label: 'Wallet', href: '/wallet' },
+] as const
+
+type AppTab = (typeof navigationItems)[number]['id'] | (typeof moreItems)[number]['id'] | 'more'
 
 function NavigationIcon({ tab }: { tab: AppTab }) {
   if (tab === 'discovery') {
@@ -26,6 +32,15 @@ function NavigationIcon({ tab }: { tab: AppTab }) {
       </svg>
     )
   }
+  if (tab === 'more') {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 24 24">
+        <circle cx="5" cy="12" r="1" />
+        <circle cx="12" cy="12" r="1" />
+        <circle cx="19" cy="12" r="1" />
+      </svg>
+    )
+  }
   return (
     <svg aria-hidden="true" viewBox="0 0 24 24">
       <circle cx="12" cy="8" r="3.5" />
@@ -41,6 +56,8 @@ export default function AppShell({
   activeTab: AppTab
   children: ReactNode
 }) {
+  const moreIsActive = moreItems.some((item) => item.id === activeTab)
+
   return (
     <div className="app-shell">
       <header className="app-shell-header">
@@ -59,9 +76,30 @@ export default function AppShell({
             >
               <NavigationIcon tab={item.id} />
               <span className="app-shell-nav-desktop-label">{item.label}</span>
-              <span className="app-shell-nav-mobile-label">{item.mobileLabel}</span>
+              <span className="app-shell-nav-mobile-label">{item.label}</span>
             </Link>
           ))}
+          <details
+            className={moreIsActive ? 'app-shell-more is-active' : 'app-shell-more'}
+            key={activeTab}
+          >
+            <summary className="app-shell-nav-link app-shell-more-trigger">
+              <NavigationIcon tab="more" />
+              <span>More</span>
+            </summary>
+            <div aria-label="Membership and purchases" className="app-shell-more-menu" role="group">
+              {moreItems.map((item) => (
+                <Link
+                  aria-current={activeTab === item.id ? 'page' : undefined}
+                  className={activeTab === item.id ? 'is-current' : undefined}
+                  href={item.href}
+                  key={item.id}
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </div>
+          </details>
         </nav>
       </header>
       <div className="app-shell-content">{children}</div>

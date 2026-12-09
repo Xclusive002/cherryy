@@ -321,12 +321,6 @@ export default async function ProfilePage() {
             {profile.emailVerifiedAt ? <EmailVerifiedBadge label /> : <ResendVerification />}
           </section>
 
-          <nav className="profile-monetization-links" aria-label="Membership and purchases">
-            <Link href="/subscriptions">Membership plans</Link>
-            <Link href="/wallet">My wallet</Link>
-            <Link href="/store">Cherryy Store</Link>
-          </nav>
-
           <div className="profile-bottom-actions">
             <LogoutButton />
           </div>

@@ -239,9 +239,6 @@ export default function WalletConsole({ mode = 'wallet' }: { mode?: 'wallet' | '
               : 'Use Cherryy Coins for individual features, without a subscription.'}
           </p>
         </div>
-        <Link className="monetization-back" href={mode === 'wallet' ? '/profile' : '/wallet'}>
-          {mode === 'wallet' ? 'Back to profile' : 'Open wallet'}
-        </Link>
       </header>
 
       {notice && (
@@ -266,7 +263,9 @@ export default function WalletConsole({ mode = 'wallet' }: { mode?: 'wallet' | '
                   {wallet?.wallet.balance.toLocaleString('en-NG') ?? '0'} <span>CC</span>
                 </strong>
               </div>
-              <Link href="/subscriptions">Compare membership</Link>
+              <Link className="home-action" href="/subscriptions">
+                Compare membership
+              </Link>
             </section>
           )}
 
@@ -324,7 +323,7 @@ export default function WalletConsole({ mode = 'wallet' }: { mode?: 'wallet' | '
                       <strong>{item.priceCoins.toLocaleString('en-NG')} CC</strong>
                     </div>
                     <button
-                      className="store-buy-button"
+                      className="home-action"
                       type="button"
                       disabled={Boolean(acting)}
                       onClick={() => void buyProduct(item)}

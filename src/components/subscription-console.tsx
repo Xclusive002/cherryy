@@ -1,6 +1,5 @@
 'use client'
 
-import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { z } from 'zod'
 import LoadingIndicator from './loading-indicator'
@@ -239,15 +238,14 @@ export default function SubscriptionConsole() {
 
   return (
     <main className="monetization-page">
-      <header className="subscription-heading">
-        <p className="home-eyebrow">Membership</p>
-        <h1>More of what you want.</h1>
-        <p className="subscription-description">
-          The essentials stay free. Choose extra control and visibility only if it suits you.
-        </p>
-        <Link className="monetization-back" href="/profile">
-          Back to profile
-        </Link>
+      <header className="monetization-heading">
+        <div>
+          <p className="home-eyebrow">Membership</p>
+          <h1>More of what you want.</h1>
+          <p className="subscription-description">
+            The essentials stay free. Choose extra control and visibility only if it suits you.
+          </p>
+        </div>
       </header>
 
       {notice && (
@@ -265,36 +263,40 @@ export default function SubscriptionConsole() {
       ) : (
         <>
           {current?.subscription && (
-            <section
-              className="subscription-current"
-              aria-labelledby="current-subscription-heading"
-            >
-              <div>
-                <p className="home-eyebrow">Current membership</p>
-                <h2 id="current-subscription-heading">{current.subscription.planName}</h2>
-                <p>
-                  {current.subscription.status.replaceAll('_', ' ')}
-                  {current.subscription.periodEnd
-                    ? ` · paid through ${new Date(current.subscription.periodEnd).toLocaleDateString()}`
-                    : ''}
-                  {current.subscription.source === 'admin' ? ' · complimentary' : ''}
-                </p>
-              </div>
-              {!current.subscription.cancelAtPeriodEnd && (
-                <button
-                  type="button"
-                  className="subscription-cancel"
-                  disabled={Boolean(acting)}
-                  onClick={() => void cancelSubscription()}
-                >
-                  {acting === 'cancel' ? 'Cancelling…' : 'Cancel renewal'}
-                </button>
-              )}
+            <>
+              <section
+                className="subscription-current"
+                aria-labelledby="current-subscription-heading"
+              >
+                <div>
+                  <p className="home-eyebrow">Current membership</p>
+                  <h2 id="current-subscription-heading">{current.subscription.planName}</h2>
+                  <p>
+                    Status: {current.subscription.status.replaceAll('_', ' ')}.
+                    {current.subscription.periodEnd
+                      ? ` Paid through ${new Date(current.subscription.periodEnd).toLocaleDateString()}.`
+                      : ''}
+                    {current.subscription.source === 'admin'
+                      ? ' This membership is complimentary.'
+                      : ''}
+                  </p>
+                </div>
+                {!current.subscription.cancelAtPeriodEnd && (
+                  <button
+                    type="button"
+                    className="home-action home-action-secondary"
+                    disabled={Boolean(acting)}
+                    onClick={() => void cancelSubscription()}
+                  >
+                    {acting === 'cancel' ? 'Cancelling…' : 'Cancel renewal'}
+                  </button>
+                )}
+              </section>
               {availableBoosts > 0 && (
-                <section className="subscription-current" aria-label="Profile boost benefit">
+                <section className="subscription-current" aria-labelledby="profile-boost-heading">
                   <div>
                     <p className="home-eyebrow">Included benefit</p>
-                    <h2>
+                    <h2 id="profile-boost-heading">
                       {availableBoosts} profile {availableBoosts === 1 ? 'boost' : 'boosts'}{' '}
                       available
                     </h2>
@@ -302,7 +304,7 @@ export default function SubscriptionConsole() {
                   </div>
                   <button
                     type="button"
-                    className="subscription-cancel"
+                    className="home-action"
                     disabled={Boolean(acting)}
                     onClick={() => void activateBoost()}
                   >
@@ -310,7 +312,7 @@ export default function SubscriptionConsole() {
                   </button>
                 </section>
               )}
-            </section>
+            </>
           )}
 
           <section className="subscription-grid" aria-label="Membership plans">
@@ -337,21 +339,23 @@ export default function SubscriptionConsole() {
                   <div className="subscription-prices">
                     <button
                       type="button"
+                      className="home-action"
                       disabled={Boolean(acting)}
                       onClick={() => void checkout(plan, 'monthly')}
                     >
                       {acting === `${plan.id}:monthly`
                         ? 'Opening checkout…'
-                        : `Monthly · ${formatNaira(plan.monthlyPriceKobo)}`}
+                        : `Monthly: ${formatNaira(plan.monthlyPriceKobo)}`}
                     </button>
                     <button
                       type="button"
+                      className="home-action home-action-secondary"
                       disabled={Boolean(acting)}
                       onClick={() => void checkout(plan, 'quarterly')}
                     >
                       {acting === `${plan.id}:quarterly`
                         ? 'Opening checkout…'
-                        : `Quarterly · ${formatNaira(plan.quarterlyPriceKobo)}`}
+                        : `Quarterly: ${formatNaira(plan.quarterlyPriceKobo)}`}
                     </button>
                   </div>
                 )}

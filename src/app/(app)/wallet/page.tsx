@@ -10,7 +10,7 @@ export default async function WalletPage() {
   const user = await getAuthenticatedUser()
   if (!user) redirect('/?error=sign-in-required')
   return (
-    <AppShell activeTab="profile">
+    <AppShell activeTab="wallet">
       <WalletConsole />
     </AppShell>
   )

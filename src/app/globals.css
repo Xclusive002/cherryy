@@ -148,6 +148,17 @@ a {
   opacity: 0.7;
 }
 
+.home-action-secondary {
+  border: 1px solid color-mix(in srgb, var(--mist) 48%, transparent);
+  color: var(--paper);
+  background: transparent;
+}
+
+.home-action-secondary:hover:not(:disabled) {
+  border-color: var(--orchid);
+  background: color-mix(in srgb, var(--orchid) 14%, transparent);
+}
+
 .home-auth {
   width: min(100%, 31rem);
   margin-top: 1.75rem;
@@ -1308,28 +1319,6 @@ a {
   margin-top: 1.5rem;
 }
 
-.profile-monetization-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  margin-top: 2rem;
-}
-
-.profile-monetization-links a {
-  display: inline-flex;
-  min-height: 2.875rem;
-  align-items: center;
-  padding: 0.7rem 1rem;
-  border: 1px solid color-mix(in srgb, var(--mist) 48%, transparent);
-  border-radius: var(--radius-control);
-  color: var(--paper);
-  text-decoration: none;
-}
-
-.profile-monetization-links a:hover {
-  border-color: var(--orchid);
-}
-
 .profile-edit-header {
   margin-bottom: 2rem;
 }
@@ -2298,6 +2287,11 @@ a {
   gap: 0.4rem;
 }
 
+.app-shell-more {
+  position: relative;
+  display: flex;
+}
+
 .app-shell-nav-link {
   display: inline-flex;
   min-width: 7rem;
@@ -2310,6 +2304,50 @@ a {
   color: var(--mist);
   font-weight: 600;
   text-decoration: none;
+}
+
+.app-shell-more-trigger {
+  list-style: none;
+  cursor: pointer;
+}
+
+.app-shell-more-trigger::-webkit-details-marker {
+  display: none;
+}
+
+.app-shell-more.is-active > .app-shell-more-trigger,
+.app-shell-more[open] > .app-shell-more-trigger {
+  color: var(--paper);
+  border-bottom-color: var(--orchid);
+}
+
+.app-shell-more-menu {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 0.55rem);
+  right: 0;
+  display: grid;
+  width: 13rem;
+  padding: 0.4rem;
+  border-top: 2px solid var(--orchid);
+  background: var(--ink-raised);
+}
+
+.app-shell-more-menu a {
+  display: flex;
+  min-height: 2.875rem;
+  align-items: center;
+  padding: 0.65rem 0.85rem;
+  border-left: 2px solid transparent;
+  color: var(--mist);
+  text-decoration: none;
+}
+
+.app-shell-more-menu a:hover,
+.app-shell-more-menu a.is-current {
+  border-left-color: var(--orchid);
+  color: var(--paper);
+  background: color-mix(in srgb, var(--orchid) 12%, var(--ink-raised));
 }
 
 .app-shell-nav-mobile-label {
@@ -2513,10 +2551,15 @@ a {
     left: 0;
     display: grid;
     height: calc(4.25rem + env(safe-area-inset-bottom));
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     padding: 0.35rem 0.5rem env(safe-area-inset-bottom);
     border-top: 1px solid color-mix(in srgb, var(--mist) 22%, transparent);
     background: var(--ink);
+  }
+
+  .app-shell-more {
+    display: block;
+    min-width: 0;
   }
 
   .app-shell-nav-link {
@@ -2528,6 +2571,25 @@ a {
     border-bottom: 0;
     border-radius: 0.7rem;
     font-size: 0.75rem;
+  }
+
+  .app-shell-more-trigger {
+    width: 100%;
+  }
+
+  .app-shell-more-menu {
+    position: fixed;
+    top: auto;
+    right: 0.5rem;
+    bottom: calc(4.65rem + env(safe-area-inset-bottom));
+    width: min(16rem, calc(100vw - 1rem));
+    padding: 0.5rem;
+    border-top-width: 3px;
+    border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+  }
+
+  .app-shell-more-menu a {
+    min-height: 3rem;
   }
 
   .app-shell-nav-desktop-label {
@@ -2543,7 +2605,18 @@ a {
     background: color-mix(in srgb, var(--orchid) 18%, var(--ink));
   }
 
+  .app-shell-more.is-active > .app-shell-more-trigger,
+  .app-shell-more[open] > .app-shell-more-trigger {
+    color: var(--paper);
+    background: color-mix(in srgb, var(--orchid) 18%, var(--ink));
+  }
+
   .app-shell-nav-link.is-active svg {
+    color: var(--orchid);
+  }
+
+  .app-shell-more.is-active > .app-shell-more-trigger svg,
+  .app-shell-more[open] > .app-shell-more-trigger svg {
     color: var(--orchid);
   }
 

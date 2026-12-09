@@ -10,7 +10,7 @@ export default async function SubscriptionsPage() {
   const user = await getAuthenticatedUser()
   if (!user) redirect('/?error=sign-in-required')
   return (
-    <AppShell activeTab="profile">
+    <AppShell activeTab="membership">
       <SubscriptionConsole />
     </AppShell>
   )

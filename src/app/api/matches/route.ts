@@ -7,6 +7,7 @@ import {
   type ProfilePhotoRecord,
   type SerializedPhoto,
 } from '../../../server/profile-serializer'
+import { conversationStatus } from '../../../shared/chat-ui'
 
 export const runtime = 'nodejs'
 
@@ -24,6 +25,10 @@ interface MatchListRow extends Record<string, unknown> {
   photoCreatedAt: Date | null
   lastMessage: string | null
   lastMessageAt: Date | null
+  lastMessageSenderId: string | null
+  lastMessageDeliveredAt: Date | null
+  lastMessageReadAt: Date | null
+  lastMessageUnread: boolean
   unread: boolean
   matchedAt: Date
 }
@@ -48,6 +53,13 @@ export async function GET() {
            photo."created_at" AS "photoCreatedAt",
            latest."body" AS "lastMessage",
            latest."created_at" AS "lastMessageAt",
+           latest."sender_id"::text AS "lastMessageSenderId",
+           latest."delivered_at" AS "lastMessageDeliveredAt",
+           latest."read_at" AS "lastMessageReadAt",
+           (latest."sender_id" = CASE
+             WHEN m."user_a" = ${user.id}::uuid THEN m."user_b"
+             ELSE m."user_a"
+           END AND latest."read_at" IS NULL) AS "lastMessageUnread",
            EXISTS (
              SELECT 1 FROM public.messages unread
              WHERE unread."match_id" = m."id"
@@ -76,7 +88,8 @@ export async function GET() {
       LIMIT 1
     ) photo ON true
     LEFT JOIN LATERAL (
-      SELECT message."body", message."created_at"
+      SELECT message."body", message."created_at", message."sender_id",
+             message."delivered_at", message."read_at"
       FROM public.messages message
       WHERE message."match_id" = m."id"
       ORDER BY message."created_at" DESC, message."id" DESC
@@ -139,6 +152,14 @@ export async function GET() {
           ? Math.floor(row.lastMessageAt.getTime() / 1000)
           : Math.floor(row.matchedAt.getTime() / 1000),
         unread: row.unread,
+        lastMessageStatus: conversationStatus({
+          hasMessage: Boolean(row.lastMessageAt),
+          unread: Boolean(row.lastMessageUnread),
+          senderId: row.lastMessageSenderId,
+          currentUserId: user.id,
+          delivered: Boolean(row.lastMessageDeliveredAt),
+          opened: Boolean(row.lastMessageReadAt),
+        }),
       }
     }),
   )

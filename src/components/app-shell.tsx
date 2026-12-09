@@ -8,6 +8,8 @@ import {
   type AppTabIcon,
 } from './app-navigation'
 import AppShellInteractions from './app-shell-interactions'
+import ChatInbox from './chat-inbox'
+import ChatShellSearch from './chat-shell-search'
 
 function NavigationIcon({ tab }: { tab: AppTabIcon }) {
   if (tab === 'nearby') {
@@ -106,10 +108,14 @@ export default function AppShell({
           <NavigationIcon tab="profile" />
         </Link>
         <span className="app-shell-section-title">{appSectionTitles[activeTab]}</span>
-        <Link aria-label="Search people" className="app-shell-search" href="/app">
-          <NavigationIcon tab="search" />
-          <span>Search people</span>
-        </Link>
+        {activeTab === 'chats' ? (
+          <ChatShellSearch />
+        ) : (
+          <Link aria-label="Search people" className="app-shell-search" href="/app">
+            <NavigationIcon tab="search" />
+            <span>Search people</span>
+          </Link>
+        )}
         <div className="app-shell-header-actions">
           <Link aria-label="Find friends" className="app-shell-header-action" href="/app">
             <NavigationIcon tab="friends" />
@@ -175,17 +181,25 @@ export default function AppShell({
           </div>
         </nav>
         <details className="app-shell-people-drawer">
-          <summary className="app-shell-sidebar-summary">Your people</summary>
+          <summary className="app-shell-sidebar-summary">
+            {activeTab === 'chats' ? 'Conversations' : 'Your people'}
+          </summary>
           <aside aria-label="Chats and shortcuts" className="app-shell-people-sidebar">
-            <p className="home-eyebrow">Your people</p>
-            <h2>Keep the good ones close.</h2>
-            <p>Mutual matches and conversations stay together here.</p>
-            <Link className="app-shell-sidebar-link" href="/matches">
-              Open chats
-            </Link>
-            <Link className="app-shell-sidebar-link" href="/app">
-              Discover profiles
-            </Link>
+            {activeTab === 'chats' ? (
+              <ChatInbox variant="sidebar" />
+            ) : (
+              <>
+                <p className="home-eyebrow">Your people</p>
+                <h2>Keep the good ones close.</h2>
+                <p>Mutual matches and conversations stay together here.</p>
+                <Link className="app-shell-sidebar-link" href="/matches">
+                  Open chats
+                </Link>
+                <Link className="app-shell-sidebar-link" href="/app">
+                  Discover profiles
+                </Link>
+              </>
+            )}
           </aside>
         </details>
         <AppShellInteractions>{children}</AppShellInteractions>

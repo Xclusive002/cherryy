@@ -8,7 +8,7 @@ import { appTabs } from './app-navigation'
 type Direction = 'next' | 'previous' | 'none'
 
 function currentTabIndex(pathname: string): number {
-  if (pathname.startsWith('/chat/')) return 1
+  if (pathname.startsWith('/chat/')) return -1
   if (pathname === '/nearby') return 0
   return appTabs.findIndex((tab) => tab.href === pathname)
 }

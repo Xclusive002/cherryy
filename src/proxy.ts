@@ -117,6 +117,7 @@ export const config = {
     '/admin/:path*',
     '/matches/:path*',
     '/chat/:path*',
+    '/call/:path*',
     '/profile/:path*',
     '/wallet/:path*',
     '/store/:path*',

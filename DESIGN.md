@@ -69,6 +69,37 @@ Chat continues to enter through the existing mutual-match route. The people
 sidebar links to eligible chats and the existing discovery feed; it does not
 change chat authorization.
 
+## Chat navigation map
+
+```text
+Chat tab
+├── Stories row → /stories/[id] (viewer preview)
+├── Quick Chat → /chat/[matchId]
+├── Conversations → /chat/[matchId]
+├── New chat → group creation preview (no group API yet)
+└── Message request → local preview (no request API yet)
+
+Conversation
+├── Realtime messages, typing, presence, delivery and read receipts
+├── Report/block/unmatch → existing authorized match endpoints
+├── Pin/mute/hide → this-device preferences
+└── Voice/video/media → controls are previews until their services exist
+```
+
+Stories and the message-request card are typed demo data. The requests,
+stories, and group-chat APIs/data models do not exist yet; accepting or
+declining these samples does not affect a real account. Group creation,
+voice/video calling, media sending, and clearing server history also remain
+unwired. Pinning, muting, hiding a conversation, and saving/hiding a message
+are stored locally and do not alter server data.
+
+The conversation list uses the latest message sender, delivery/read timestamps,
+and unread state returned by `/api/matches` to render New Chat, Received, Sent,
+Delivered, and Opened. Typing is available in a live conversation only.
+Horizontal row actions have matching menu controls for keyboard and assistive
+technology users. A swipe over a message quotes it into the composer; vertical
+history scrolling remains within the message thread.
+
 ## Responsive layout
 
 - Below 768px: compact top bar and fixed five-item bottom navigation, with

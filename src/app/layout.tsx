@@ -1,20 +1,23 @@
 import type { Metadata, Viewport } from 'next'
-import { Fraunces, Instrument_Sans } from 'next/font/google'
+import localFont from 'next/font/local'
 import Telemetry from '../components/Telemetry'
 import './globals.css'
 
-const fraunces = Fraunces({
+const fraunces = localFont({
+  src: [
+    { path: './fonts/Fraunces-Latin.woff2', weight: '100 900', style: 'normal' },
+    { path: './fonts/Fraunces-Latin-Italic.woff2', weight: '100 900', style: 'italic' },
+  ],
   variable: '--font-fraunces',
-  subsets: ['latin'],
-  style: ['normal', 'italic'],
-  axes: ['SOFT', 'WONK'],
   display: 'swap',
 })
 
-const instrumentSans = Instrument_Sans({
+const instrumentSans = localFont({
+  src: [
+    { path: './fonts/InstrumentSans-Latin.woff2', weight: '400 700', style: 'normal' },
+    { path: './fonts/InstrumentSans-Latin-Italic.woff2', weight: '400 700', style: 'italic' },
+  ],
   variable: '--font-instrument-sans',
-  subsets: ['latin'],
-  style: ['normal', 'italic'],
   display: 'swap',
 })
 

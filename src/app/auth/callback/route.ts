@@ -162,7 +162,7 @@ export async function GET(request: NextRequest) {
   const destination = adminEmail(user.email)
     ? '/admin'
     : profile.onboardingDoneAt
-      ? '/camera'
+      ? '/chat'
       : '/onboarding'
   const ageConfirmed = request.cookies.get('cherryy_age_confirmed')?.value === '1'
   const target = ageConfirmed ? destination : `/?next=${encodeURIComponent(destination)}`

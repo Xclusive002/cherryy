@@ -13,7 +13,7 @@ import SettingsPage from './Settings'
 function HomeRoute() {
   const { isLoading, user, profileComplete, error } = useAuth()
   if (isLoading) return <p className="auth-loading">Checking your sign-in...</p>
-  if (user) return <Navigate to={profileComplete ? '/app' : '/onboarding'} replace />
+  if (user) return <Navigate to={profileComplete ? '/chat' : '/onboarding'} replace />
   if (error) return <LandingPage />
   return <LandingPage />
 }
@@ -61,6 +61,7 @@ function CherryRoutes() {
       <Route path="/" element={<HomeRoute />} />
       <Route path="/onboarding" element={<OnboardingPage />} />
       <Route path="/app" element={<AppRoute />} />
+      <Route path="/chat" element={<MatchesRoute />} />
       <Route path="/matches" element={<MatchesRoute />} />
       <Route path="/chat/:matchId" element={<ChatRoute />} />
       <Route path="/settings" element={<SettingsPage />} />

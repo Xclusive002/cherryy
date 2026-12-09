@@ -66,10 +66,11 @@ matches in one transaction. Run the existing matching evaluation with
 
 ## Chat
 
-The `/matches` and `/chat/[id]` screens use native Node.js route handlers for
+The `/chat` inbox and `/chat/[id]` screens use native Node.js route handlers for
 message history, idempotent sends, delivery/read updates, reports, blocks, and
 unmatches. The browser receives message changes and private typing/presence
 events through Supabase Realtime; Vercel functions do not host chat WebSockets.
+The former `/matches` inbox URL redirects to `/chat`.
 Apply `drizzle/0004_chat_realtime.sql` to add messages to the Realtime
 publication and authorize private match channels. Keep the channel private and
 retain the participant-only RLS policies from `drizzle/0001_rls.sql`.
@@ -83,13 +84,14 @@ enable delivery. Confirm migrations 0004 and 0005 and private Realtime
 authorization in the target Supabase project before testing with two signed-in
 browsers.
 
-Reels have been removed from the current product. Migration
-`0011_archive_reels.sql` moves Reels-only records and their media references
-into the access-restricted `cherryy_archive` schema, preserves report links,
-and removes Reels-specific profile and report columns. It intentionally keeps
-the private `reels` Storage bucket and archived media objects so the migration
-does not destroy historical data. Account deletion removes a member's archived
-media objects before deleting their account.
+The Camera, Reels, and Stories screens and chat entry points are removed; their
+former URLs redirect to `/chat`. Migration `0011_archive_reels.sql` remains
+historical database migration code: it moves old Reels-only records and media
+references into the access-restricted `cherryy_archive` schema, preserves
+report links, and removes Reels-specific profile and report columns. Archived
+objects and the private `reels` Storage bucket are retained only for historical
+data cleanup. Account deletion removes a member's archived media objects
+before deleting their account.
 
 ## Membership, wallet, and store
 

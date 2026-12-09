@@ -32,7 +32,7 @@ export function LandingPage() {
   const [profileIndex, setProfileIndex] = useState(0)
   const [sampleMessage, setSampleMessage] = useState('')
   if (isLoading) return <p className="auth-loading">Checking your sign-in...</p>
-  if (user) return <Navigate to={profileComplete ? '/app' : '/onboarding'} replace />
+  if (user) return <Navigate to={profileComplete ? '/chat' : '/onboarding'} replace />
   const profile = sampleProfiles[profileIndex]
 
   return (
@@ -129,7 +129,7 @@ export function OnboardingPage() {
 
   if (isLoading) return <p className="auth-loading">Checking your sign-in...</p>
   if (!user || !hasAgeConfirmation()) return <Navigate to="/" replace />
-  if (profileComplete) return <Navigate to="/app" replace />
+  if (profileComplete) return <Navigate to="/chat" replace />
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -149,7 +149,7 @@ export function OnboardingPage() {
       const body = (await response.json()) as { error?: string }
       if (!response.ok) throw new Error(body.error ?? 'Your profile could not be saved.')
       await refresh()
-      navigate('/app', { replace: true })
+      navigate('/chat', { replace: true })
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Your profile could not be saved.')
     } finally {

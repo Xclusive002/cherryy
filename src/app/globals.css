@@ -2285,11 +2285,6 @@ a {
   background: color-mix(in srgb, var(--bg) 96%, transparent);
 }
 
-.app-shell-header.is-camera {
-  border-bottom-color: transparent;
-  background: color-mix(in srgb, var(--bg) 78%, transparent);
-}
-
 .app-shell-avatar,
 .app-shell-header-action {
   display: flex;
@@ -2452,7 +2447,7 @@ a {
   left: 0;
   display: grid;
   height: calc(4.5rem + env(safe-area-inset-bottom));
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   padding: 0.35rem max(0.5rem, env(safe-area-inset-left)) env(safe-area-inset-bottom)
     max(0.5rem, env(safe-area-inset-right));
   border-top: 1px solid color-mix(in srgb, var(--text-muted) 20%, transparent);
@@ -2469,37 +2464,52 @@ a {
   stroke-width: 1.7;
 }
 
+.app-shell-nav-link svg[data-active='true'] {
+  fill: color-mix(in srgb, currentColor 18%, transparent);
+  stroke-width: 2;
+}
+
 .app-shell-nav-link.is-active {
   color: var(--primary);
   background: color-mix(in srgb, var(--primary) 12%, var(--surface));
 }
 
+.app-shell-nav-tooltip {
+  display: none;
+}
+
+.app-shell-nav-badge {
+  position: absolute;
+  z-index: 1;
+  top: 0.05rem;
+  right: calc(50% - 1.25rem);
+  display: grid;
+  min-width: 1.2rem;
+  height: 1.2rem;
+  place-items: center;
+  padding-inline: 0.2rem;
+  border: 2px solid var(--bg);
+  border-radius: 999px;
+  color: var(--ink);
+  background: var(--spark);
+  font-size: 0.62rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.app-shell-nav-indicator {
+  position: absolute;
+  bottom: 0.1rem;
+  left: 50%;
+  width: 1rem;
+  height: 0.16rem;
+  border-radius: 999px;
+  background: var(--orchid);
+  transform: translateX(-50%);
+}
+
 .app-shell-nav-link:active {
   transform: scale(0.93);
-}
-
-.app-shell-nav-link.is-camera-tab {
-  width: 3.65rem;
-  min-height: 3.65rem;
-  align-self: center;
-  justify-self: center;
-  color: var(--paper);
-  background: var(--ring-gradient);
-  box-shadow: 0 0 1.5rem color-mix(in srgb, var(--primary) 26%, transparent);
-}
-
-.app-shell-nav-link.is-camera-tab.is-active {
-  outline: 2px solid var(--paper);
-  outline-offset: 2px;
-}
-
-.app-shell-nav-link.is-camera-tab svg {
-  width: 1.55rem;
-  height: 1.55rem;
-}
-
-.app-shell-nav-link span {
-  display: none;
 }
 
 .app-shell-nav-desktop {
@@ -2785,10 +2795,6 @@ a {
     grid-template-columns: 2.75rem minmax(0, 1fr) auto;
   }
 
-  .app-shell-header.is-camera .app-shell-section-title {
-    visibility: hidden;
-  }
-
   .app-shell-header-actions {
     gap: 0.3rem;
   }
@@ -2802,8 +2808,10 @@ a {
   }
 
   .app-shell-nav-link {
+    width: auto;
     min-width: 0;
     min-height: 3.75rem;
+    justify-self: stretch;
     flex-direction: column;
     gap: 0.2rem;
     padding: 0.25rem 0.1rem;
@@ -2811,16 +2819,12 @@ a {
     font-weight: 600;
   }
 
-  .app-shell-nav-link span {
+  .app-shell-nav-tooltip {
     display: block;
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .app-shell-nav-link.is-camera-tab span {
-    display: none;
   }
 
   .app-shell-nav-desktop {
@@ -2879,11 +2883,15 @@ a {
     background: var(--bg);
   }
 
+  .app-shell-nav > .app-shell-nav-link {
+    display: none;
+  }
+
   .app-shell-nav-link {
     flex: none;
   }
 
-  .app-shell-nav-link span {
+  .app-shell-nav-tooltip {
     display: none;
   }
 
@@ -2896,7 +2904,7 @@ a {
     position: relative;
   }
 
-  .app-shell-nav-tooltip {
+  .app-shell-nav-desktop .app-shell-nav-tooltip {
     position: absolute;
     z-index: 60;
     left: calc(100% + 0.55rem);

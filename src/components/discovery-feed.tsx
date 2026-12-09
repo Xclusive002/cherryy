@@ -248,7 +248,7 @@ export default function DiscoveryFeed() {
             <Link className="profile-back" href="/profile/edit">
               Update preferences
             </Link>
-            <Link className="profile-back" href="/matches">
+            <Link className="profile-back" href="/chat">
               Open chats
             </Link>
           </div>

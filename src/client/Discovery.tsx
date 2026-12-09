@@ -739,7 +739,7 @@ export function DiscoveryExperience() {
           <Link aria-current="page" to="/app">
             Discover
           </Link>
-          <Link to="/matches">
+          <Link to="/chat">
             Matches
             {Boolean(matches.data?.matches.some((item) => item.unread)) && (
               <span className="discovery-unread-nav" aria-label="Unread messages" />
@@ -816,7 +816,7 @@ export function DiscoveryExperience() {
               <Button variant="quiet" disabled={!online} onClick={() => setTravelPickerOpen(true)}>
                 Set a travel location
               </Button>
-              <Link className="cherry-button cherry-button--quiet" to="/matches">
+              <Link className="cherry-button cherry-button--quiet" to="/chat">
                 See your matches
               </Link>
             </div>
@@ -957,7 +957,7 @@ export function MatchesScreen() {
         </Link>
         <nav aria-label="Main navigation">
           <Link to="/app">Discover</Link>
-          <Link aria-current="page" to="/matches">
+          <Link aria-current="page" to="/chat">
             Matches
           </Link>
         </nav>

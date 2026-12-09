@@ -68,7 +68,7 @@ export default function HomePageContent({
         }
         throw new Error('That email and password combination did not work.')
       }
-      window.location.assign('/app')
+      window.location.assign('/chat')
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Your account could not be opened.')
     } finally {

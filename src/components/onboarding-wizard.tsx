@@ -114,7 +114,7 @@ export default function OnboardingWizard({
       if (!response.ok) throw new Error(await responseError(response, 'Your setup could not load.'))
       const next = onboardingSnapshotSchema.parse(await response.json())
       if (next.complete && mode === 'onboarding') {
-        router.replace('/camera')
+        router.replace('/chat')
         return
       }
       if (mode === 'edit' && !next.complete) {
@@ -214,7 +214,7 @@ export default function OnboardingWizard({
         return
       }
       if (result.complete || nextStep === 'complete') {
-        router.replace('/camera')
+        router.replace('/chat')
         router.refresh()
         return
       }

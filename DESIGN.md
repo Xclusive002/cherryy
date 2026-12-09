@@ -6,29 +6,34 @@ Cherryy's visual direction is “Last call”: a nocturnal, tactile interface in
 deep indigo, with ultramarine and orchid light. Photography leads when a
 feature needs photos; the shell stays quiet so the content remains the focus.
 
-The app shell uses one deliberate break from a standard dating-app grid: the
-camera tab is a larger, framed center action on mobile.
+The app shell keeps the navigation even-weighted. The inbox owns the
+conversation sidebar; discovery stays focused on eligible profiles.
 
 ```text
 Mobile
 [profile] [section] [search] [friends] [more]
                content
-[Nearby] [Chat] [Camera] [Reels] [Stories]
+[Nearby] [Chat] [Discover] [Profile]
 
 Tablet
            [avatar] [section] [search] [actions]
-[icon rail]                content
+[Nearby]                    content
+[Chat]
+[Discover]
+[Profile]
                  [Your people drawer]
 
 Desktop
            [avatar] [section] [search] [actions]
-[icon rail] [people sidebar] [content]
+[Nearby] [people sidebar] [content]
+[Chat]
+[Discover]
+[Profile]
 ```
 
-The Nearby tab opens the existing discovery feed. Its location-led map route
-is a protected placeholder. Camera is also a protected placeholder, not a
-capture feature, and the tab does not request device permissions. Reels and
-Stories remain protected placeholders until their feature steps are ready.
+Nearby opens the protected map placeholder. Discover opens the existing
+eligible-profile feed. The app does not request device permissions at startup;
+voice-note controls remain a preview and do not record audio.
 
 ## Tokens
 
@@ -61,19 +66,20 @@ Do not add raw palette colors to component styles.
 
 ## Navigation
 
-The primary destinations are Nearby, Chat, Camera, Reels, and Stories.
-Desktop adds Profile to the icon rail. Search, Find friends, and the More menu
-stay in the top bar; Membership, Store, Wallet, and Settings are under More.
+The destinations are Nearby, Chat, Discover, and Profile in that order on
+mobile and desktop. The bottom bar uses four equal-width links, safe-area
+padding, unread counts for Chat and incoming likes for Discover, and a compact
+orchid active marker. Search, Add Friends, and the More menu stay in the top
+bar; Membership, Store, Wallet, and Settings are under More.
 
-Chat continues to enter through the existing mutual-match route. The people
-sidebar links to eligible chats and the existing discovery feed; it does not
-change chat authorization.
+Chat opens at `/chat`; the former `/matches` inbox URL redirects there.
+Individual conversations remain at `/chat/[matchId]`. The people sidebar stays
+beside the conversation pane on desktop and in a drawer on tablet.
 
 ## Chat navigation map
 
 ```text
 Chat tab
-├── Stories row → /stories/[id] (viewer preview)
 ├── Quick Chat → /chat/[matchId]
 ├── Conversations → /chat/[matchId]
 ├── New chat → group creation preview (no group API yet)
@@ -83,15 +89,14 @@ Conversation
 ├── Realtime messages, typing, presence, delivery and read receipts
 ├── Report/block/unmatch → existing authorized match endpoints
 ├── Pin/mute/hide → this-device preferences
-└── Voice/video/media → controls are previews until their services exist
+└── Voice/video calls → controls are previews until signaling exists
 ```
 
-Stories and the message-request card are typed demo data. The requests,
-stories, and group-chat APIs/data models do not exist yet; accepting or
-declining these samples does not affect a real account. Group creation,
-voice/video calling, media sending, and clearing server history also remain
-unwired. Pinning, muting, hiding a conversation, and saving/hiding a message
-are stored locally and do not alter server data.
+The message-request card is typed demo data; accepting or declining it does
+not affect an account. Friend requests, group messaging, voice/video signaling,
+media sending, and clearing server history are not implemented. Pinning,
+muting, and hiding a conversation, and saving/hiding a message, are stored
+locally and do not alter server data.
 
 The conversation list uses the latest message sender, delivery/read timestamps,
 and unread state returned by `/api/matches` to render New Chat, Received, Sent,
@@ -102,15 +107,12 @@ history scrolling remains within the message thread.
 
 ## Responsive layout
 
-- Below 768px: compact top bar and fixed five-item bottom navigation, with
+- Below 768px: compact top bar and fixed four-item bottom navigation, with
   safe-area padding.
 - From 768px: top bar plus icon rail; the people drawer is available as a
   collapsible panel.
 - From 1024px: the people panel becomes a persistent sidebar.
 
-## Placeholder copy and next steps
-
-Placeholder screens say what is not available yet and provide an existing,
-working action. They do not imply that map discovery, capture, or media feeds
-are operational. Implement those capabilities only in their respective
-follow-up steps, with their own permission, privacy, and authorization checks.
+Retired media destinations have no product screens. Their former URLs redirect
+to `/chat`; historical migrations and private-storage cleanup remain outside the
+product UI to preserve and remove old records safely.

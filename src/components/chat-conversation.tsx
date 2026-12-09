@@ -39,14 +39,6 @@ interface MessagePage {
   nextCursor: string | null
 }
 
-interface MediaMessagePreview {
-  id: string
-  kind: 'image' | 'video'
-  label: string
-  revealed: boolean
-  viewOnce: boolean
-}
-
 type PendingMessage = PendingChatMessage
 
 type DialogAction = 'unmatch' | 'block' | 'report' | null
@@ -156,11 +148,11 @@ function mergeMessages(current: ChatMessage[], incoming: ChatMessage[]): ChatMes
   )
 }
 
-function CameraIcon() {
+function VideoCallIcon() {
   return (
     <svg aria-hidden="true" viewBox="0 0 24 24">
-      <path d="M4 8.5h3l1.5-2h7l1.5 2h3v10H4z" />
-      <circle cx="12" cy="13.5" r="3.5" />
+      <rect x="3" y="6" width="13" height="12" rx="2" />
+      <path d="m16 10 5-3v10l-5-3z" />
     </svg>
   )
 }
@@ -178,16 +170,6 @@ function MicrophoneIcon() {
     <svg aria-hidden="true" viewBox="0 0 24 24">
       <rect x="9" y="3" width="6" height="12" rx="3" />
       <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21m-3 0h6" />
-    </svg>
-  )
-}
-
-function GalleryIcon() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 24">
-      <rect x="3" y="4" width="18" height="16" rx="2" />
-      <circle cx="8" cy="9" r="1.5" />
-      <path d="m4 18 5-5 3 3 3-4 5 6" />
     </svg>
   )
 }
@@ -231,7 +213,6 @@ export default function ChatConversation({ matchId, userId }: { matchId: string;
   const [muted, setMuted] = useState(false)
   const [pinned, setPinned] = useState(false)
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false)
-  const [mediaPreview, setMediaPreview] = useState<MediaMessagePreview | null>(null)
   const actionPendingRef = useRef(actionPending)
   actionPendingRef.current = actionPending
   const pendingRef = useRef(pending)
@@ -804,7 +785,7 @@ export default function ChatConversation({ matchId, userId }: { matchId: string;
           await supabase?.removeChannel(channelRef.current)
           channelRef.current = null
         }
-        window.location.assign('/matches')
+        window.location.assign('/chat')
         return
       }
       setDialogAction(null)
@@ -832,7 +813,7 @@ export default function ChatConversation({ matchId, userId }: { matchId: string;
           <h1>This conversation is unavailable</h1>
           <p>{matchError || 'The match could not be loaded.'}</p>
           <Button onClick={() => setMatchReloadKey((current) => current + 1)}>Try again</Button>
-          <a href="/matches">Back to matches</a>
+          <a href="/chat">Back to chats</a>
         </section>
       </main>
     )
@@ -841,7 +822,7 @@ export default function ChatConversation({ matchId, userId }: { matchId: string;
   return (
     <main className="chat-page">
       <header className="chat-header">
-        <Link className="chat-back" href="/matches" aria-label="Back to chats">
+        <Link className="chat-back" href="/chat" aria-label="Back to chats">
           Back
         </Link>
         <div className="chat-person">
@@ -878,7 +859,7 @@ export default function ChatConversation({ matchId, userId }: { matchId: string;
             className="chat-header-icon"
             href={`/call/video?match=${encodeURIComponent(matchId)}`}
           >
-            <CameraIcon />
+            <VideoCallIcon />
           </Link>
         </div>
         <details className="chat-menu">
@@ -1168,62 +1149,6 @@ export default function ChatConversation({ matchId, userId }: { matchId: string;
               This conversation has ended.
             </li>
           )}
-          {mediaPreview && (
-            <li className="is-own chat-media-preview-row" key={mediaPreview.id}>
-              <article className="chat-media-message">
-                <span className="chat-sender-accent">You · preview</span>
-                <button
-                  aria-label={
-                    mediaPreview.revealed
-                      ? 'Hide sensitive media preview'
-                      : 'Tap to view sensitive media preview'
-                  }
-                  aria-pressed={mediaPreview.revealed}
-                  className={
-                    mediaPreview.revealed
-                      ? 'chat-media-frame is-revealed'
-                      : 'chat-media-frame is-blurred'
-                  }
-                  onClick={() =>
-                    setMediaPreview((current) =>
-                      current
-                        ? current.viewOnce && current.revealed
-                          ? { ...current, revealed: false }
-                          : { ...current, revealed: true }
-                        : null,
-                    )
-                  }
-                  type="button"
-                >
-                  <span className="chat-media-art" aria-hidden="true">
-                    {mediaPreview.kind === 'video' ? 'Video preview' : 'Photo preview'}
-                  </span>
-                  <span className="chat-media-reveal-label">
-                    {mediaPreview.revealed ? 'Preview opened' : `Tap to view ${mediaPreview.label}`}
-                  </span>
-                </button>
-                <label className="chat-view-once">
-                  <input
-                    checked={mediaPreview.viewOnce}
-                    onChange={(event) =>
-                      setMediaPreview((current) =>
-                        current ? { ...current, viewOnce: event.target.checked } : null,
-                      )
-                    }
-                    type="checkbox"
-                  />
-                  View once
-                </label>
-                <button
-                  className="chat-media-remove"
-                  onClick={() => setMediaPreview(null)}
-                  type="button"
-                >
-                  Remove preview
-                </button>
-              </article>
-            </li>
-          )}
         </ol>
       </section>
 
@@ -1247,23 +1172,6 @@ export default function ChatConversation({ matchId, userId }: { matchId: string;
         </div>
       )}
       <form className="chat-compose" onSubmit={submitMessage}>
-        <button
-          aria-label="Attach a photo or video"
-          className="chat-compose-icon"
-          onClick={() => {
-            // TODO: Replace the sample attachment with the private, moderated media upload flow.
-            setMediaPreview({
-              id: crypto.randomUUID(),
-              kind: 'video',
-              label: 'sample video',
-              revealed: false,
-              viewOnce: false,
-            })
-          }}
-          type="button"
-        >
-          <CameraIcon />
-        </button>
         <label className="visually-hidden" htmlFor="chat-message">
           Message {match.displayName}
         </label>
@@ -1309,23 +1217,6 @@ export default function ChatConversation({ matchId, userId }: { matchId: string;
           type="button"
         >
           <MicrophoneIcon />
-        </button>
-        <button
-          aria-label="Choose from gallery"
-          className="chat-compose-icon"
-          onClick={() => {
-            // TODO: Replace the sample attachment with the private, moderated media upload flow.
-            setMediaPreview({
-              id: crypto.randomUUID(),
-              kind: 'image',
-              label: 'sample photo',
-              revealed: false,
-              viewOnce: false,
-            })
-          }}
-          type="button"
-        >
-          <GalleryIcon />
         </button>
         <Button type="submit" disabled={!draft.trim() || draft.length > 2000 || closed}>
           Send

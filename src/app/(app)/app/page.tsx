@@ -18,7 +18,7 @@ export default async function AppPage() {
   if (!data.user) redirect('/?error=sign-in-required')
 
   return (
-    <AppShell activeTab="nearby">
+    <AppShell activeTab="discover">
       <main className="discovery-screen">
         <DiscoveryFeed />
       </main>

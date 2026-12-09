@@ -16,7 +16,11 @@ function currentTabIndex(pathname: string): number {
 function isInteractiveTarget(target: EventTarget | null): boolean {
   return (
     target instanceof Element &&
-    Boolean(target.closest('a, button, input, select, textarea, [contenteditable="true"]'))
+    Boolean(
+      target.closest(
+        'a, button, input, select, textarea, [contenteditable="true"], .chat-contact-row, .chat-row-actions',
+      ),
+    )
   )
 }
 

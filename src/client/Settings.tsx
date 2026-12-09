@@ -418,7 +418,7 @@ export default function SettingsPage() {
         </Link>
         <nav aria-label="Main navigation">
           <Link to="/app">Discover</Link>
-          <Link to="/matches">Matches</Link>
+          <Link to="/chat">Chat</Link>
           <Link aria-current="page" to="/settings">
             Settings
           </Link>

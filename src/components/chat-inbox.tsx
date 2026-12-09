@@ -35,12 +35,6 @@ function FriendsIcon() {
   )
 }
 
-interface StoryPreview {
-  id: string
-  label: string
-  viewed: boolean
-}
-
 interface DemoGroup {
   id: string
   name: string
@@ -52,13 +46,6 @@ interface DemoMessageRequest {
   name: string
   note: string
 }
-
-// TODO: Replace story previews with story rows returned by the viewer-aware Stories API.
-const demoStories: StoryPreview[] = [
-  { id: 'preview-1', label: 'Story preview', viewed: false },
-  { id: 'preview-2', label: 'Another preview', viewed: false },
-  { id: 'preview-3', label: 'Seen preview', viewed: true },
-]
 
 // TODO: Replace this sample request with rate-limited message-request API data and actions.
 const emptyRequest: DemoMessageRequest = {
@@ -257,7 +244,6 @@ export default function ChatInbox({ variant }: { variant: 'mobile' | 'sidebar' }
   }
 
   function touchStartHandler(event: TouchEvent<HTMLElement>) {
-    event.stopPropagation()
     const touch = event.touches[0]
     touchStart.current = {
       x: touch.clientX,
@@ -277,7 +263,6 @@ export default function ChatInbox({ variant }: { variant: 'mobile' | 'sidebar' }
   }
 
   function touchEndHandler(event: TouchEvent<HTMLElement>) {
-    event.stopPropagation()
     if (longPressTimer.current !== null) window.clearTimeout(longPressTimer.current)
     const start = touchStart.current
     touchStart.current = null
@@ -336,7 +321,7 @@ export default function ChatInbox({ variant }: { variant: 'mobile' | 'sidebar' }
 
   return (
     <section
-      aria-label={isMobile ? 'Chats and stories' : 'Conversation list'}
+      aria-label={isMobile ? 'Chats' : 'Conversation list'}
       className={`chat-inbox ${isMobile ? 'chat-inbox-mobile' : 'chat-inbox-sidebar'}`}
       data-responsive-layout={responsiveLayout}
       onTouchCancel={cancelLongPress}
@@ -376,35 +361,6 @@ export default function ChatInbox({ variant }: { variant: 'mobile' | 'sidebar' }
           <FriendsIcon />
         </Link>
       </label>
-
-      <section aria-label="Stories" className="chat-stories">
-        <div className="chat-section-heading">
-          <h2>Stories</h2>
-          <Link href="/stories/preview-1">View all</Link>
-        </div>
-        <div className="chat-stories-row">
-          <Link className="chat-story chat-story-own" href="/stories/my-story">
-            <span className="chat-story-ring">
-              <span aria-hidden="true">+</span>
-            </span>
-            <span>My Story</span>
-          </Link>
-          {demoStories.map((story) => (
-            <Link
-              aria-label={`${story.label}, ${story.viewed ? 'viewed' : 'unviewed'} preview`}
-              className={`chat-story ${story.viewed ? 'is-viewed' : 'is-unviewed'}`}
-              href={`/stories/${story.id}`}
-              key={story.id}
-            >
-              <span className="chat-story-ring">
-                <span aria-hidden="true">C</span>
-              </span>
-              <span>{story.label}</span>
-            </Link>
-          ))}
-        </div>
-        <p className="chat-demo-note">Story previews only. Stories are not connected yet.</p>
-      </section>
 
       {demoGroups.length > 0 && (
         <section aria-label="Group chat previews" className="chat-demo-groups">
@@ -547,13 +503,25 @@ export default function ChatInbox({ variant }: { variant: 'mobile' | 'sidebar' }
                 setActiveActions(match.id)
               }}
             >
-              <Link
-                aria-label={`View ${match.displayName}'s story preview`}
-                className="chat-contact-story-link"
-                href={`/stories/${demoStories[0].id}`}
+              <button
+                aria-label={
+                  typingIds.has(match.id)
+                    ? `View ${match.displayName}'s profile, typing now`
+                    : `View ${match.displayName}'s profile`
+                }
+                className="chat-contact-profile-button"
+                onClick={() =>
+                  setActiveActions((current) => (current === match.id ? null : match.id))
+                }
+                type="button"
               >
-                <Avatar match={match} />
-              </Link>
+                <span className="chat-contact-avatar-wrap">
+                  <Avatar match={match} />
+                  {typingIds.has(match.id) && (
+                    <span aria-hidden="true" className="chat-presence-indicator" />
+                  )}
+                </span>
+              </button>
               <Link className="chat-contact-link" href={`/chat/${match.id}`}>
                 <span className="chat-contact-name">
                   {match.displayName}
@@ -583,13 +551,6 @@ export default function ChatInbox({ variant }: { variant: 'mobile' | 'sidebar' }
                 <time dateTime={new Date(match.lastMessageAt * 1000).toISOString()}>
                   {relativeTime(match.lastMessageAt)}
                 </time>
-                <Link
-                  aria-label={`Open camera to reply to ${match.displayName}`}
-                  className="chat-camera-shortcut"
-                  href="/camera"
-                >
-                  <CameraIcon />
-                </Link>
                 <details className="chat-contact-menu">
                   <summary aria-label={`Actions for ${match.displayName}`}>•••</summary>
                   <div>
@@ -657,7 +618,6 @@ export default function ChatInbox({ variant }: { variant: 'mobile' | 'sidebar' }
                       >
                         {pinnedIds.has(match.id) ? 'Unpin' : 'Pin'}
                       </button>
-                      <Link href="/camera">Camera</Link>
                     </>
                   )}
                   <button
@@ -771,15 +731,6 @@ function MessageStatusIcon({ status }: { status: string }) {
     >
       <path d={opened ? 'M3 10.5 7.2 14 17 5' : 'M3 10.5 7.2 14 17 5'} />
       {status === 'Received' && <circle cx="15" cy="5" r="2" />}
-    </svg>
-  )
-}
-
-function CameraIcon() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 24">
-      <path d="M4 8.5h3l1.5-2h7l1.5 2h3v10H4z" />
-      <circle cx="12" cy="13.5" r="3.5" />
     </svg>
   )
 }

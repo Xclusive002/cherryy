@@ -8,6 +8,7 @@ import { getAuthDatabase } from '../../../../../server/db/auth-runtime'
 import { blocks } from '../../../../../server/db/schema'
 import { blockProfile } from '../../../../../server/trust-safety-actions'
 import { enforceRateLimit } from '../../../../../server/upstash-rate-limit'
+import { resolveProfileToken } from '../../../../../server/discovery-tokens'
 
 export const runtime = 'nodejs'
 
@@ -22,8 +23,9 @@ export async function POST(request: Request, context: RouteContext) {
     )
   }
   const { id } = await context.params
-  const targetId = userIdSchema.safeParse(id)
-  if (!targetId.success) {
+  const parsedId = userIdSchema.safeParse(id)
+  const targetId = parsedId.success ? parsedId.data : resolveProfileToken(id)
+  if (!targetId) {
     return NextResponse.json({ error: 'This profile is not available to block.' }, { status: 404 })
   }
 
@@ -31,7 +33,7 @@ export async function POST(request: Request, context: RouteContext) {
   if (!user) {
     return NextResponse.json({ error: 'Sign in to block.' }, { status: 401 })
   }
-  if (targetId.data === user.id) {
+  if (targetId === user.id) {
     return NextResponse.json({ error: 'You cannot block yourself.' }, { status: 400 })
   }
 
@@ -47,7 +49,7 @@ export async function POST(request: Request, context: RouteContext) {
     const lockedProfiles = await tx.execute<{ id: string }>(sql`
       SELECT "id"::text AS "id"
       FROM public.profiles
-      WHERE "id" IN (${user.id}::uuid, ${targetId.data}::uuid)
+      WHERE "id" IN (${user.id}::uuid, ${targetId}::uuid)
       ORDER BY "id"
       FOR UPDATE
     `)
@@ -56,14 +58,14 @@ export async function POST(request: Request, context: RouteContext) {
     const [existingBlock] = await tx
       .select({ blockerId: blocks.blockerId })
       .from(blocks)
-      .where(and(eq(blocks.blockerId, user.id), eq(blocks.blockedId, targetId.data)))
+      .where(and(eq(blocks.blockerId, user.id), eq(blocks.blockedId, targetId)))
       .limit(1)
     if (existingBlock) return { matchIds: [] }
 
     const accessible = await tx.execute<{ id: string }>(sql`
       SELECT target."id"::text AS "id"
       FROM public.profiles actor
-      INNER JOIN public.profiles target ON target."id" = ${targetId.data}::uuid
+      INNER JOIN public.profiles target ON target."id" = ${targetId}::uuid
       WHERE actor."id" = ${user.id}::uuid
         AND actor."status" = 'active'
         AND actor."onboarding_done_at" IS NOT NULL
@@ -86,11 +88,22 @@ export async function POST(request: Request, context: RouteContext) {
               AND ((match."user_a" = actor."id" AND match."user_b" = target."id")
                 OR (match."user_b" = actor."id" AND match."user_a" = target."id"))
           )
+          OR EXISTS (
+            SELECT 1 FROM public.swipes incoming
+            WHERE incoming."actor_id" = target."id"
+              AND incoming."target_id" = actor."id"
+              AND incoming."action" IN ('like', 'super')
+              AND NOT EXISTS (
+                SELECT 1 FROM public.swipes response
+                WHERE response."actor_id" = actor."id"
+                  AND response."target_id" = target."id"
+              )
+          )
         )
     `)
     if (!accessible.length) return null
 
-    const matchIds = await blockProfile(tx, user.id, targetId.data)
+    const matchIds = await blockProfile(tx, user.id, targetId)
     return { matchIds }
   })
 

@@ -7,15 +7,22 @@ import { getAuthenticatedUser } from '../../../server/chat-access'
 import { getAuthDatabase } from '../../../server/db/auth-runtime'
 import { createSafetyReport } from '../../../server/trust-safety-actions'
 import { enforceRateLimit } from '../../../server/upstash-rate-limit'
+import { resolveProfileToken } from '../../../server/discovery-tokens'
 import { reportReasonSchema } from '../../../shared/enums'
 
 export const runtime = 'nodejs'
 
-const reportInputSchema = z.object({
-  targetId: z.string().uuid(),
-  reason: reportReasonSchema,
-  details: z.string().trim().max(2000).optional(),
-})
+const reportInputSchema = z
+  .object({
+    targetId: z.string().uuid().optional(),
+    targetToken: z.string().min(1).max(512).optional(),
+    reason: reportReasonSchema,
+    details: z.string().trim().max(2000).optional(),
+  })
+  .refine(({ targetId, targetToken }) => Boolean(targetId) !== Boolean(targetToken), {
+    path: ['targetToken'],
+    message: 'Provide one valid target reference.',
+  })
 
 export async function POST(request: Request) {
   if (!isSameOriginRequest(request)) {
@@ -35,11 +42,16 @@ export async function POST(request: Request) {
     )
   }
 
+  const targetId = parsed.data.targetId ?? resolveProfileToken(parsed.data.targetToken ?? '')
+  if (!targetId) {
+    return NextResponse.json({ error: 'Choose a valid profile to report.' }, { status: 400 })
+  }
+
   const user = await getAuthenticatedUser()
   if (!user) {
     return NextResponse.json({ error: 'Sign in to report.' }, { status: 401 })
   }
-  if (parsed.data.targetId === user.id) {
+  if (targetId === user.id) {
     return NextResponse.json({ error: 'You cannot report yourself.' }, { status: 400 })
   }
 
@@ -55,7 +67,7 @@ export async function POST(request: Request) {
     const lockedProfiles = await tx.execute<{ id: string }>(sql`
       SELECT "id"::text AS "id"
       FROM public.profiles
-      WHERE "id" IN (${user.id}::uuid, ${parsed.data.targetId}::uuid)
+      WHERE "id" IN (${user.id}::uuid, ${targetId}::uuid)
       ORDER BY "id"
       FOR UPDATE
     `)
@@ -64,7 +76,7 @@ export async function POST(request: Request) {
     const accessible = await tx.execute<{ id: string }>(sql`
       SELECT target."id"::text AS "id"
       FROM public.profiles actor
-      INNER JOIN public.profiles target ON target."id" = ${parsed.data.targetId}::uuid
+      INNER JOIN public.profiles target ON target."id" = ${targetId}::uuid
       WHERE actor."id" = ${user.id}::uuid
         AND actor."status" = 'active'
         AND actor."onboarding_done_at" IS NOT NULL
@@ -92,6 +104,17 @@ export async function POST(request: Request) {
               AND ((match."user_a" = actor."id" AND match."user_b" = target."id")
                 OR (match."user_b" = actor."id" AND match."user_a" = target."id"))
           )
+          OR EXISTS (
+            SELECT 1 FROM public.swipes incoming
+            WHERE incoming."actor_id" = target."id"
+              AND incoming."target_id" = actor."id"
+              AND incoming."action" IN ('like', 'super')
+              AND NOT EXISTS (
+                SELECT 1 FROM public.swipes response
+                WHERE response."actor_id" = actor."id"
+                  AND response."target_id" = target."id"
+              )
+          )
         )
         AND NOT EXISTS (
           SELECT 1 FROM public.reports open_report
@@ -105,7 +128,7 @@ export async function POST(request: Request) {
 
     return createSafetyReport(tx, {
       reporterId: user.id,
-      targetId: parsed.data.targetId,
+      targetId,
       matchId: null,
       reason: parsed.data.reason,
       details: parsed.data.details || null,

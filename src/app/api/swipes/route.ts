@@ -14,13 +14,20 @@ import {
   dailyLikeLimitForPlan,
   weeklySuperLikeLimitForPlan,
 } from '../../../server/monetization/limits'
+import { resolveProfileToken } from '../../../server/discovery-tokens'
 
 export const runtime = 'nodejs'
 
-const swipeSchema = z.object({
-  targetId: z.string().uuid(),
-  action: z.enum(['like', 'pass', 'super']),
-})
+const swipeSchema = z
+  .object({
+    targetId: z.string().uuid().optional(),
+    targetToken: z.string().min(1).max(512).optional(),
+    action: z.enum(['like', 'pass', 'super']),
+  })
+  .refine(({ targetId, targetToken }) => Boolean(targetId) !== Boolean(targetToken), {
+    path: ['targetToken'],
+    message: 'Provide one valid target reference.',
+  })
 
 class SwipeRejected extends Error {
   constructor(
@@ -43,7 +50,11 @@ export async function POST(request: Request) {
   if (!parsed.success) {
     return NextResponse.json({ error: 'Choose a valid profile and response.' }, { status: 400 })
   }
-  const { targetId, action } = parsed.data
+  const targetId = parsed.data.targetId ?? resolveProfileToken(parsed.data.targetToken ?? '')
+  const { action } = parsed.data
+  if (!targetId) {
+    return NextResponse.json({ error: 'That profile is not available.' }, { status: 404 })
+  }
 
   const supabase = await createSupabaseServerClient({ writable: true })
   const { data: authData, error: authError } = await supabase.auth.getUser()
@@ -115,13 +126,8 @@ export async function POST(request: Request) {
         }
       }
 
-      const [queuedCandidate] = await tx
-        .select({ candidateId: feedQueue.candidateId })
-        .from(feedQueue)
-        .where(and(eq(feedQueue.userId, user.id), eq(feedQueue.candidateId, targetId)))
-        .limit(1)
       const eligible = await tx.execute(candidateQuery(user.id, targetId))
-      if (!queuedCandidate || !eligible.length) {
+      if (!eligible.length) {
         throw new SwipeRejected('That profile is no longer available in your feed.', 409)
       }
 

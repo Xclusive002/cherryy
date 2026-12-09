@@ -1,5 +1,6 @@
 import { asc, eq, inArray, sql } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
 import { distanceBand, haversineKm } from '../../../shared/geo'
 import { getAuthDatabase } from '../../../server/db/auth-runtime'
 import { feedQueue, photos, profiles } from '../../../server/db/schema'
@@ -9,6 +10,7 @@ import {
   type ProfilePhotoRecord,
   type ProfileRecord,
 } from '../../../server/profile-serializer'
+import { createProfileToken } from '../../../server/discovery-tokens'
 import { createSupabaseServerClient } from '../../../server/supabase/server'
 import { enforceRateLimit } from '../../../server/upstash-rate-limit'
 import { getSafeDatabaseErrorDetails } from '../../../server/db-error-details'
@@ -16,6 +18,13 @@ import { getSafeDatabaseErrorDetails } from '../../../server/db-error-details'
 export const runtime = 'nodejs'
 
 type FeedProfileRow = ProfileRecord & Record<string, unknown>
+
+const feedQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+  offset: z.coerce.number().int().min(0).max(500).default(0),
+  maxDistanceKm: z.coerce.number().int().min(1).max(20038).optional(),
+  sort: z.enum(['match', 'nearby']).default('match'),
+})
 
 export async function GET(request: Request) {
   const requestId = crypto.randomUUID()
@@ -40,11 +49,13 @@ export async function GET(request: Request) {
     )
     if (rateLimitResponse) return rateLimitResponse
 
-    const limitValue = new URL(request.url).searchParams.get('limit') ?? '20'
-    const limit = Number(limitValue)
-    if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
-      return NextResponse.json({ error: 'Limit must be between 1 and 50.' }, { status: 400 })
+    const query = feedQuerySchema.safeParse(
+      Object.fromEntries(new URL(request.url).searchParams.entries()),
+    )
+    if (!query.success) {
+      return NextResponse.json({ error: 'The feed filters are invalid.' }, { status: 400 })
     }
+    const { limit, offset, maxDistanceKm, sort } = query.data
 
     stage = 'profile'
     const actor = await loadMatchUser(user.id)
@@ -96,8 +107,74 @@ export async function GET(request: Request) {
       SELECT queue.candidate_id::text AS "candidateId",
              queue.reasons
       FROM public.feed_queue queue
+      INNER JOIN public.profiles viewer ON viewer."id" = queue."user_id"
+      INNER JOIN public.profiles candidate ON candidate."id" = queue."candidate_id"
+      INNER JOIN public.preferences candidate_preferences
+        ON candidate_preferences."profile_id" = candidate."id"
       WHERE queue.user_id = ${user.id}::uuid
-      ORDER BY queue.score * CASE
+        AND viewer."status" = 'active'
+        AND viewer."onboarding_done_at" IS NOT NULL
+        AND viewer."date_of_birth" <= current_date - interval '18 years'
+        AND candidate."status" = 'active'
+        AND candidate."onboarding_done_at" IS NOT NULL
+        AND candidate."date_of_birth" <= current_date - interval '18 years'
+        AND candidate_preferences."visibility" <> 'hidden'
+        AND (
+          candidate_preferences."visibility" = 'everyone'
+          OR EXISTS (
+            SELECT 1 FROM public.swipes incoming
+            WHERE incoming."actor_id" = candidate."id"
+              AND incoming."target_id" = viewer."id"
+              AND incoming."action" IN ('like', 'super')
+          )
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM public.swipes previous_response
+          WHERE previous_response."actor_id" = viewer."id"
+            AND previous_response."target_id" = candidate."id"
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM public.matches match_row
+          WHERE match_row."unmatched_at" IS NULL
+            AND (
+              (match_row."user_a" = viewer."id" AND match_row."user_b" = candidate."id")
+              OR (match_row."user_b" = viewer."id" AND match_row."user_a" = candidate."id")
+            )
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM public.blocks block
+          WHERE (block."blocker_id" = viewer."id" AND block."blocked_id" = candidate."id")
+             OR (block."blocker_id" = candidate."id" AND block."blocked_id" = viewer."id")
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM public.reports safety_report
+          WHERE safety_report."target_id" IN (viewer."id", candidate."id")
+            AND safety_report."reason" = 'underage'
+            AND safety_report."status" = 'open'
+        )
+        AND (
+          ${maxDistanceKm === undefined || maxDistanceKm >= 20038}
+          OR (
+            viewer."geog" IS NOT NULL
+            AND candidate."geog" IS NOT NULL
+            AND extensions.st_dwithin(
+              viewer."geog",
+              candidate."geog",
+              ${maxDistanceKm ?? 20038} * 1000.0
+            )
+          )
+        )
+        AND (
+          ${sort !== 'nearby'}
+          OR (viewer."geog" IS NOT NULL AND candidate."geog" IS NOT NULL)
+        )
+      ORDER BY
+        CASE
+          WHEN ${sort === 'nearby'}
+          THEN extensions.st_distance(viewer."geog", candidate."geog")
+          ELSE NULL
+        END ASC NULLS LAST,
+        queue.score * CASE
         WHEN EXISTS (
           SELECT 1 FROM public.user_entitlements entitlement
           WHERE entitlement.user_id = queue.candidate_id
@@ -119,11 +196,25 @@ export async function GET(request: Request) {
         ELSE 1.0
       END DESC, queue.candidate_id
       LIMIT ${limit}
+      OFFSET ${offset}
     `)
     if (!queue.length) return NextResponse.json({ candidates: [] })
 
     stage = 'candidate-query'
     const candidateIds = queue.map((item) => item.candidateId)
+    const preferenceRows = await db.execute<{
+      profileId: string
+      vibeTags: string[]
+    }>(sql`
+      SELECT "profile_id"::text AS "profileId", "vibe_tags" AS "vibeTags"
+      FROM public.preferences
+      WHERE "profile_id" = ${user.id}::uuid
+         OR "profile_id" = ANY(${candidateIds}::uuid[])
+    `)
+    const ownInterests = preferenceRows.find((row) => row.profileId === user.id)?.vibeTags ?? []
+    const interestsByUser = new Map(
+      preferenceRows.map((row) => [row.profileId, row.vibeTags ?? []]),
+    )
     const rows = await db.execute<FeedProfileRow>(sql`
       SELECT p."id"::text AS "userId",
              p."display_name" AS "displayName",
@@ -198,9 +289,16 @@ export async function GET(request: Request) {
           candidate.lng !== null
             ? haversineKm(actor.lat, actor.lng, candidate.lat, candidate.lng)
             : null
+        if (maxDistanceKm !== undefined && (distanceKm === null || distanceKm > maxDistanceKm)) {
+          return null
+        }
         return {
           ...profile,
+          id: createProfileToken(candidateId),
           reasons: queued.reasons,
+          sharedInterests: (interestsByUser.get(candidateId) ?? [])
+            .filter((interest) => ownInterests.includes(interest))
+            .slice(0, 2),
           intent: candidate.intent,
           intentNote: candidate.intentNote,
           distanceBand:

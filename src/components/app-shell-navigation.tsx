@@ -82,9 +82,11 @@ export default function AppShellNavigation({ activeTab }: { activeTab: AppTab })
 
     void loadBadgeCounts()
     const interval = window.setInterval(() => void loadBadgeCounts(), 30_000)
+    window.addEventListener('cherryy:navigation-badges-changed', loadBadgeCounts)
     return () => {
       active = false
       window.clearInterval(interval)
+      window.removeEventListener('cherryy:navigation-badges-changed', loadBadgeCounts)
     }
   }, [pathname])
 

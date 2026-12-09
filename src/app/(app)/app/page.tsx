@@ -1,8 +1,8 @@
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import AppShell from '../../../components/app-shell'
-import DiscoveryFeed from '../../../components/discovery-feed'
-import { createSupabaseServerClient } from '../../../server/supabase/server'
+import DiscoverExperience from '../../../components/discover-experience'
+import { requireActiveAppUser } from '../../../server/app-page-access'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -13,15 +13,11 @@ export default async function AppPage() {
     redirect('/?next=%2Fapp')
   }
 
-  const supabase = await createSupabaseServerClient()
-  const { data } = await supabase.auth.getUser()
-  if (!data.user) redirect('/?error=sign-in-required')
+  await requireActiveAppUser()
 
   return (
     <AppShell activeTab="discover">
-      <main className="discovery-screen">
-        <DiscoveryFeed />
-      </main>
+      <DiscoverExperience />
     </AppShell>
   )
 }

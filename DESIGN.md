@@ -6,17 +6,17 @@ Cherryy's visual direction is “Last call”: a nocturnal, tactile interface in
 deep indigo, with ultramarine and orchid light. Photography leads when a
 feature needs photos; the shell stays quiet so the content remains the focus.
 
-The app shell keeps the navigation even-weighted. The inbox owns the
-conversation sidebar; discovery stays focused on eligible profiles.
+The app shell keeps navigation even-weighted. The inbox owns the conversation
+sidebar; discovery uses the existing eligible-profile feed and mutual-like rules.
 
 ```text
 Mobile
-[profile] [section] [search] [friends] [more]
+[profile] [section] [search] [filters] [more]
                content
 [Nearby] [Chat] [Discover] [Profile]
 
 Tablet
-           [avatar] [section] [search] [actions]
+           [avatar] [section] [search] [filters] [more]
 [Nearby]                    content
 [Chat]
 [Discover]
@@ -24,16 +24,16 @@ Tablet
                  [Your people drawer]
 
 Desktop
-           [avatar] [section] [search] [actions]
-[Nearby] [people sidebar] [content]
+[avatar] [section] [search] [filters] [more]
+[Nearby] [filters panel] [Discover content]
 [Chat]
 [Discover]
 [Profile]
 ```
 
-Nearby opens the protected map placeholder. Discover opens the existing
-eligible-profile feed. The app does not request device permissions at startup;
-voice-note controls remain a preview and do not record audio.
+Nearby opens the protected map placeholder. Discover uses the existing ranked
+feed and mutual-like rules; it does not add a friend-request model or a second
+matching engine. The app does not request device permissions at startup.
 
 ## Tokens
 
@@ -69,12 +69,57 @@ Do not add raw palette colors to component styles.
 The destinations are Nearby, Chat, Discover, and Profile in that order on
 mobile and desktop. The bottom bar uses four equal-width links, safe-area
 padding, unread counts for Chat and incoming likes for Discover, and a compact
-orchid active marker. Search, Add Friends, and the More menu stay in the top
-bar; Membership, Store, Wallet, and Settings are under More.
+orchid active marker. Search and filters stay in the top bar; Membership, Store,
+Wallet, and Settings are under More.
 
 Chat opens at `/chat`; the former `/matches` inbox URL redirects there.
-Individual conversations remain at `/chat/[matchId]`. The people sidebar stays
-beside the conversation pane on desktop and in a drawer on tablet.
+Individual conversations remain at `/chat/[matchId]`. The conversations
+sidebar stays beside the conversation pane on desktop and in a drawer on tablet.
+
+## Discover navigation map
+
+```text
+Discover tab (/app)
+├── Search overlay → name search, recent searches, People and Matches
+├── Likes You → pending incoming likes; Accept = like back, Ignore = pass
+│   └── See all → /likes
+├── Quick Add → first profiles from the existing ranked feed
+├── Nearby → nearest eligible feed profiles; See all opens /nearby
+├── Discover grid → ranked feed with infinite pagination
+├── Filters → locally saved age, distance, location and interest filters
+└── Invite and Cherryy code → share/copy the signed-in user's opaque profile link
+
+Profile card → /people/[opaque-token]
+├── Approved-photo carousel, public age/location band, bio and interests
+├── Like → existing rate-limited swipe endpoint
+├── Chat → only when a mutual match exists
+└── More → share, report or block through existing safety endpoints
+```
+
+The Likes You section and Discover navigation badge use the same
+`pendingIncomingLikesQuery`, so their counts share visibility, age, block,
+report and match rules. A successful response refreshes the shell badge
+immediately; the periodic refresh remains a fallback.
+
+Distance filters are stored in kilometres and labeled in the signed-in user's
+configured unit. Search supports display names because profiles have no
+username field. The global-online filter is unavailable because there is no
+discovery-wide presence source; online status is available only in live chats.
+Profile photos are limited to moderation-approved, short-lived signed URLs.
+Shared links contain encrypted opaque profile references and rotate if the
+server-only service-role key changes. Viewing profiles still requires an active
+signed-in Cherryy account; the QR code does not expose a raw profile/auth ID.
+
+On desktop, Discover uses the main pane and the filter panel as the second
+column; on tablet the filters are available as a drawer or sheet. On mobile,
+search and filters open full-screen search and bottom-sheet overlays. The
+profile preview becomes a right-side panel at desktop widths.
+
+The UI is composed from `DiscoverExperience`, `DiscoverUiProvider`,
+`DiscoverFiltersPanel`, `DiscoverSearchOverlay`, `DiscoverLikesPage`,
+`DiscoverPersonPage`, `DiscoverProfileActions`, and
+`DiscoverMatchCelebration`. Search and profile details use the typed
+`/api/discover/*` routes; no extra matching or social graph model is introduced.
 
 ## Chat navigation map
 

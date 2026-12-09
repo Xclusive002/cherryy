@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
 import type { ChatExecutor } from './chat-access'
 import { getAuthDatabase } from './db/auth-runtime'
+import { pendingIncomingLikesCountQuery } from './pending-incoming-likes'
 
 export interface AppNavigationBadgeCounts {
   unreadChats: number
@@ -53,44 +54,7 @@ export async function getAppNavigationBadgeCounts(
             AND safety_report."status" = 'open'
         )
     ) AS "unreadChats",
-    (
-      SELECT count(*)::int
-      FROM public.swipes incoming
-      INNER JOIN public.profiles own
-        ON own."id" = ${userId}::uuid
-       AND own."status" = 'active'
-       AND own."onboarding_done_at" IS NOT NULL
-      INNER JOIN public.profiles requester
-        ON requester."id" = incoming."actor_id"
-       AND requester."status" = 'active'
-       AND requester."onboarding_done_at" IS NOT NULL
-      WHERE incoming."target_id" = ${userId}::uuid
-        AND incoming."action" IN ('like', 'super')
-        AND NOT EXISTS (
-          SELECT 1 FROM public.swipes response
-          WHERE response."actor_id" = ${userId}::uuid
-            AND response."target_id" = incoming."actor_id"
-        )
-        AND NOT EXISTS (
-          SELECT 1 FROM public.matches matched
-          WHERE matched."unmatched_at" IS NULL
-            AND (
-              (matched."user_a" = ${userId}::uuid AND matched."user_b" = incoming."actor_id")
-              OR (matched."user_b" = ${userId}::uuid AND matched."user_a" = incoming."actor_id")
-            )
-        )
-        AND NOT EXISTS (
-          SELECT 1 FROM public.blocks block
-          WHERE (block."blocker_id" = ${userId}::uuid AND block."blocked_id" = incoming."actor_id")
-             OR (block."blocker_id" = incoming."actor_id" AND block."blocked_id" = ${userId}::uuid)
-        )
-        AND NOT EXISTS (
-          SELECT 1 FROM public.reports safety_report
-          WHERE safety_report."target_id" IN (${userId}::uuid, incoming."actor_id")
-            AND safety_report."reason" = 'underage'
-            AND safety_report."status" = 'open'
-        )
-    ) AS "incomingLikes"
+    (${pendingIncomingLikesCountQuery(userId)}) AS "incomingLikes"
   `)
 
   if (!row) throw new Error('Navigation badge counts could not be loaded.')
